@@ -16,6 +16,10 @@ path = "src/bin/antigravity-library.rs"
 name = "antigravity-sync"
 path = "src/bin/antigravity-sync.rs"
 
+[features]
+default = ["bot-panel"]
+bot-panel = ["dep:local-bot-control-panel"]
+
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }
@@ -27,6 +31,7 @@ eframe = { version = "0.38", default-features = false, features = [
     "links",
     "glow",
 ] }
+local-bot-control-panel = { path = "../local-bot-control-panel", optional = true }
 rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

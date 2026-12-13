@@ -1,0 +1,55 @@
+{
+  "version": 3,
+  "server": {
+    "host": "",
+    "port": "22",
+    "user": "opc",
+    "key": "",
+    "token": ""
+  },
+  "activeBotId": "example-local-bot",
+  "bots": [
+    {
+      "id": "example-local-bot",
+      "name": "Example Local Windows Bot",
+      "target": "local_windows",
+      "managed": true,
+      "repo": "",
+      "branch": "main",
+      "localDir": "%USERPROFILE%\\Downloads\\Antigravity\\discord\\example-bot",
+      "runtime": "auto",
+      "startCmd": "",
+      "startArgs": "",
+      "envFile": "",
+      "libraryEntryId": "",
+      "dir": "",
+      "app": "",
+      "buildCmd": "npm run build --if-present",
+      "cmdSyncCmd": "",
+      "localEnv": "",
+      "localBot": "",
+      "entryFile": ""
+    },
+    {
+      "id": "example-oracle-bot",
+      "name": "Example Oracle VM Bot",
+      "target": "remote_oracle",
+      "managed": true,
+      "repo": "",
+      "branch": "main",
+      "localDir": "",
+      "runtime": "auto",
+      "startCmd": "",
+      "startArgs": "",
+      "envFile": "",
+      "libraryEntryId": "",
+      "dir": "/home/opc/bots/example-oracle-bot",
+      "app": "example-oracle-bot",
+      "buildCmd": "npm run build --if-present",
+      "cmdSyncCmd": "",
+      "localEnv": "",
+      "localBot": "",
+      "entryFile": ""
+    }
+  ]
+}

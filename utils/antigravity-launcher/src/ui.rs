@@ -21,6 +21,13 @@ enum LibraryFilter {
     Archive,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceView {
+    Library,
+    #[cfg(feature = "bot-panel")]
+    BotPanel,
+}
+
 struct EditModalState {
     is_new: bool,
     original_id: Option<String>,
@@ -67,6 +74,10 @@ pub struct AntigravityApp {
     last_manifest_mtime: Option<SystemTime>,
     last_mtime_check: Instant,
 
+    view: WorkspaceView,
+    #[cfg(feature = "bot-panel")]
+    bot_panel: local_bot_control_panel::BotPanelState,
+
     procs: ProcessManager,
     selected_id: Option<String>,
     search: String,
@@ -90,6 +101,16 @@ impl AntigravityApp {
         root_dir: PathBuf,
         manifest_path: PathBuf,
     ) -> Self {
+        Self::new_with_options(cc, root_dir, manifest_path, false, None)
+    }
+
+    pub fn new_with_options(
+        cc: &eframe::CreationContext<'_>,
+        root_dir: PathBuf,
+        manifest_path: PathBuf,
+        start_in_bots: bool,
+        bot_config_override: Option<PathBuf>,
+    ) -> Self {
         theme::apply_theme(&cc.egui_ctx);
 
         let mut manifest = LibraryManifest::load_or_init(&root_dir).unwrap_or_default();
@@ -110,12 +131,35 @@ impl AntigravityApp {
             .and_then(|m| m.modified())
             .ok();
 
+        #[cfg(feature = "bot-panel")]
+        let (view, bot_panel) = {
+            let cfg_path = local_bot_control_panel::resolve_config_path(
+                bot_config_override.as_deref(),
+                Some(&root_dir),
+            );
+            let panel = local_bot_control_panel::BotPanelState::new(cfg_path, Some(root_dir.clone()));
+            let initial_view = if start_in_bots {
+                WorkspaceView::BotPanel
+            } else {
+                WorkspaceView::Library
+            };
+            (initial_view, panel)
+        };
+        #[cfg(not(feature = "bot-panel"))]
+        let view = {
+            let _ = (start_in_bots, bot_config_override);
+            WorkspaceView::Library
+        };
+
         let mut app = Self {
             root_dir,
             manifest_path,
             manifest,
             last_manifest_mtime: mtime,
             last_mtime_check: Instant::now(),
+            view,
+            #[cfg(feature = "bot-panel")]
+            bot_panel,
             procs: ProcessManager::new(),
             selected_id,
             search: String::new(),
@@ -132,6 +176,23 @@ impl AntigravityApp {
         };
         app.refresh_branch_cache();
         app
+    }
+
+    fn total_running_count(&self) -> usize {
+        #[cfg(feature = "bot-panel")]
+        {
+            self.procs.running_count() + self.bot_panel.running_local_count()
+        }
+        #[cfg(not(feature = "bot-panel"))]
+        {
+            self.procs.running_count()
+        }
+    }
+
+    fn stop_everything(&mut self) {
+        self.procs.stop_all();
+        #[cfg(feature = "bot-panel")]
+        self.bot_panel.stop_all_local();
     }
 
     fn set_banner(&mut self, msg: impl Into<String>, is_error: bool) {
@@ -275,7 +336,11 @@ impl AntigravityApp {
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
-        if self.edit_modal.is_some() || self.settings_modal.is_some() || self.confirm_close_modal {
+        if self.view != WorkspaceView::Library
+            || self.edit_modal.is_some()
+            || self.settings_modal.is_some()
+            || self.confirm_close_modal
+        {
             return;
         }
         let wants_kb = ctx.egui_wants_keyboard_input();
@@ -315,7 +380,7 @@ impl AntigravityApp {
 
     fn handle_close_intercept(&mut self, ctx: &egui::Context) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close_now {
-            if self.procs.running_count() > 0 {
+            if self.total_running_count() > 0 {
                 if self.manifest.settings.stop_on_exit {
                     self.confirm_close_modal = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -340,62 +405,125 @@ impl AntigravityApp {
                             .size(14.0)
                             .color(TEXT_PRIMARY),
                     );
-                    ui.label(RichText::new("// LIBRARY").size(12.0).color(TEXT_MUTED));
-                    ui.add_space(12.0);
+                    ui.add_space(6.0);
 
-                    let search_resp = ui.add(
-                        egui::TextEdit::singleline(&mut self.search)
-                            .id(Id::unique("library_search_input"))
-                            .desired_width(220.0)
-                            .hint_text("Search apps, tags, runtime  (/)"),
-                    );
-                    if self.focus_search {
-                        search_resp.request_focus();
-                        self.focus_search = false;
-                    }
-                    if !self.search.is_empty() && ui.small_button("×").clicked() {
-                        self.search.clear();
+                    // Unified Workspace Switcher (Library | Bot Panel)
+                    let lib_active = self.view == WorkspaceView::Library;
+                    let lib_running = self.procs.running_count();
+                    let lib_label = if lib_running > 0 {
+                        format!("LIBRARY ({lib_running})")
+                    } else {
+                        "LIBRARY".to_string()
+                    };
+                    let lib_btn = egui::Button::new(
+                        RichText::new(lib_label)
+                            .size(11.0)
+                            .strong()
+                            .color(if lib_active { TEXT_PRIMARY } else { TEXT_SECONDARY }),
+                    )
+                    .fill(if lib_active { BG_ACTIVE } else { BG_SURFACE })
+                    .stroke(Stroke::new(
+                        1.0,
+                        if lib_active { TEXT_PRIMARY } else { BORDER_HAIRLINE },
+                    ))
+                    .corner_radius(CornerRadius::same(2));
+                    if ui.add(lib_btn).clicked() {
+                        self.view = WorkspaceView::Library;
                     }
 
-                    ui.add_space(8.0);
-                    for (f, label) in [
-                        (LibraryFilter::All, "ALL"),
-                        (LibraryFilter::Running, "RUNNING"),
-                        (LibraryFilter::Pinned, "PINNED"),
-                        (LibraryFilter::Archive, "ARCHIVE"),
-                    ] {
-                        let active = self.filter == f;
-                        let btn = egui::Button::new(
-                            RichText::new(label)
+                    #[cfg(feature = "bot-panel")]
+                    {
+                        let bots_active = self.view == WorkspaceView::BotPanel;
+                        let bots_running = self.bot_panel.running_local_count();
+                        let bots_label = if bots_running > 0 {
+                            format!("BOT PANEL ({bots_running})")
+                        } else {
+                            "BOT PANEL".to_string()
+                        };
+                        let bots_btn = egui::Button::new(
+                            RichText::new(bots_label)
                                 .size(11.0)
-                                .color(if active { TEXT_PRIMARY } else { TEXT_SECONDARY }),
+                                .strong()
+                                .color(if bots_active { TEXT_PRIMARY } else { TEXT_SECONDARY }),
                         )
-                        .fill(if active { BG_ACTIVE } else { BG_SURFACE })
+                        .fill(if bots_active { BG_ACTIVE } else { BG_SURFACE })
                         .stroke(Stroke::new(
                             1.0,
-                            if active { BORDER_FOCUS } else { BORDER_HAIRLINE },
+                            if bots_active { TEXT_PRIMARY } else { BORDER_HAIRLINE },
                         ))
                         .corner_radius(CornerRadius::same(2));
-                        if ui.add(btn).clicked() {
-                            self.filter = f;
+                        if ui
+                            .add(bots_btn)
+                            .on_hover_text("Manage local Windows & Oracle VM Discord bots")
+                            .clicked()
+                        {
+                            self.view = WorkspaceView::BotPanel;
                         }
                     }
 
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("SETTINGS").clicked() {
-                            self.settings_modal = Some(self.manifest.settings.clone());
+                    if self.view == WorkspaceView::Library {
+                        ui.add_space(10.0);
+
+                        let search_resp = ui.add(
+                            egui::TextEdit::singleline(&mut self.search)
+                                .id(Id::unique("library_search_input"))
+                                .desired_width(210.0)
+                                .hint_text("Search apps, tags, runtime  (/)"),
+                        );
+                        if self.focus_search {
+                            search_resp.request_focus();
+                            self.focus_search = false;
                         }
-                        if ui.button("+ ADD").clicked() {
-                            self.open_new_modal();
+                        if !self.search.is_empty() && ui.small_button("×").clicked() {
+                            self.search.clear();
                         }
-                        if ui
-                            .button("SYNC")
-                            .on_hover_text("Scan folders and sync library.json (F5)")
-                            .clicked()
-                        {
-                            self.run_sync(false);
+
+                        ui.add_space(6.0);
+                        for (f, label) in [
+                            (LibraryFilter::All, "ALL"),
+                            (LibraryFilter::Running, "RUNNING"),
+                            (LibraryFilter::Pinned, "PINNED"),
+                            (LibraryFilter::Archive, "ARCHIVE"),
+                        ] {
+                            let active = self.filter == f;
+                            let btn = egui::Button::new(
+                                RichText::new(label)
+                                    .size(11.0)
+                                    .color(if active { TEXT_PRIMARY } else { TEXT_SECONDARY }),
+                            )
+                            .fill(if active { BG_ACTIVE } else { BG_SURFACE })
+                            .stroke(Stroke::new(
+                                1.0,
+                                if active { BORDER_FOCUS } else { BORDER_HAIRLINE },
+                            ))
+                            .corner_radius(CornerRadius::same(2));
+                            if ui.add(btn).clicked() {
+                                self.filter = f;
+                            }
                         }
-                    });
+
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            if ui.button("SETTINGS").clicked() {
+                                self.settings_modal = Some(self.manifest.settings.clone());
+                            }
+                            if ui.button("+ ADD").clicked() {
+                                self.open_new_modal();
+                            }
+                            if ui
+                                .button("SYNC")
+                                .on_hover_text("Scan folders and sync library.json (F5)")
+                                .clicked()
+                            {
+                                self.run_sync(false);
+                            }
+                        });
+                    } else {
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            if ui.button("SETTINGS").clicked() {
+                                self.settings_modal = Some(self.manifest.settings.clone());
+                            }
+                        });
+                    }
                 });
             });
     }
@@ -410,18 +538,24 @@ impl AntigravityApp {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let running = self.procs.running_count();
+                    let apps_running = self.procs.running_count();
+                    #[cfg(feature = "bot-panel")]
+                    let bots_running = self.bot_panel.running_local_count();
+                    #[cfg(not(feature = "bot-panel"))]
+                    let bots_running = 0usize;
+
                     let total = self.manifest.entries.iter().filter(|e| !e.archived).count();
-                    let status_color = if running > 0 {
+                    let status_color = if apps_running + bots_running > 0 {
                         ACCENT_PLAY
                     } else {
                         TEXT_MUTED
                     };
-                    ui.label(
-                        RichText::new(format!("● {} running", running))
-                            .size(11.5)
-                            .color(status_color),
-                    );
+                    let status_text = if cfg!(feature = "bot-panel") {
+                        format!("● {apps_running} apps · {bots_running} bots running")
+                    } else {
+                        format!("● {apps_running} running")
+                    };
+                    ui.label(RichText::new(status_text).size(11.5).color(status_color));
                     ui.label(RichText::new(" | ").size(11.5).color(BORDER_CONTROL));
                     ui.label(
                         RichText::new(format!("{total} active projects"))
@@ -441,11 +575,12 @@ impl AntigravityApp {
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(
-                            RichText::new("/ Search  ·  ↑↓ Navigate  ·  Enter Play/Stop  ·  F5 Sync")
-                                .size(11.0)
-                                .color(TEXT_MUTED),
-                        );
+                        let hint = if self.view == WorkspaceView::Library {
+                            "/ Search  ·  ↑↓ Navigate  ·  Enter Play/Stop  ·  F5 Sync"
+                        } else {
+                            "Unified Local Windows + Oracle SSH Bot Control Panel"
+                        };
+                        ui.label(RichText::new(hint).size(11.0).color(TEXT_MUTED));
                     });
                 });
             });
@@ -790,6 +925,30 @@ impl AntigravityApp {
                         {
                             if let Err(e) = open_folder(&app_dir) {
                                 self.set_banner(format!("Explorer failed: {e}"), true);
+                            }
+                        }
+
+                        #[cfg(feature = "bot-panel")]
+                        {
+                            let is_bot_entry = (entry.group == "discord"
+                                || entry
+                                    .tags
+                                    .iter()
+                                    .any(|t| t.eq_ignore_ascii_case("discord") || t.eq_ignore_ascii_case("bot")))
+                                && !entry.runtime.to_ascii_lowercase().contains("extension");
+                            if is_bot_entry
+                                && ui
+                                    .add(
+                                        egui::Button::new("OPEN IN BOT PANEL")
+                                            .min_size(Vec2::new(136.0, 32.0)),
+                                    )
+                                    .on_hover_text(
+                                        "Manage this Discord bot in the embedded Bot Control Panel",
+                                    )
+                                    .clicked()
+                            {
+                                let _ = self.bot_panel.select_or_import_library_bot(&entry.id);
+                                self.view = WorkspaceView::BotPanel;
                             }
                         }
                     });
@@ -1318,8 +1477,8 @@ impl AntigravityApp {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 ui.label(format!(
-                    "{} project(s) are still running.",
-                    self.procs.running_count()
+                    "{} process(es) are still running across Library / Bot Panel.",
+                    self.total_running_count()
                 ));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
@@ -1328,7 +1487,7 @@ impl AntigravityApp {
                     )
                     .fill(ACCENT_STOP);
                     if ui.add(stop_btn).clicked() {
-                        self.procs.stop_all();
+                        self.stop_everything();
                         self.confirm_close_modal = false;
                         self.allow_close_now = true;
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1344,11 +1503,13 @@ impl AntigravityApp {
 impl eframe::App for AntigravityApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.procs.poll_all();
+        #[cfg(feature = "bot-panel")]
+        self.bot_panel.poll(ctx);
         self.maybe_hot_reload();
         self.handle_shortcuts(ctx);
         self.handle_close_intercept(ctx);
 
-        if self.procs.running_count() > 0 {
+        if self.total_running_count() > 0 {
             ctx.request_repaint_after(Duration::from_millis(120));
         } else {
             ctx.request_repaint_after(Duration::from_millis(900));
@@ -1358,8 +1519,17 @@ impl eframe::App for AntigravityApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.draw_top_bar(ui);
         self.draw_bottom_bar(ui);
-        self.draw_sidebar(ui);
-        self.draw_central_detail(ui);
+        match self.view {
+            WorkspaceView::Library => {
+                self.draw_sidebar(ui);
+                self.draw_central_detail(ui);
+            }
+            #[cfg(feature = "bot-panel")]
+            WorkspaceView::BotPanel => {
+                let ctx = ui.ctx().clone();
+                self.bot_panel.show_embedded(ui, &ctx);
+            }
+        }
 
         let ctx = ui.ctx().clone();
         self.draw_edit_modal(&ctx);
@@ -1369,7 +1539,7 @@ impl eframe::App for AntigravityApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         if self.manifest.settings.stop_on_exit {
-            self.procs.stop_all();
+            self.stop_everything();
         }
     }
 }

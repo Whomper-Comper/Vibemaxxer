@@ -1,0 +1,983 @@
+use crate::config::{BotProfile, ServerConfig, normalize_posix_dir, percent_encode_token};
+use crate::local_ops::{LogLevel, classify_line, mask_secrets, run_streamed_cmd};
+use crate::win_job::create_kill_on_close_job;
+use anyhow::{Result, bail};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
+use serde::Deserialize;
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use std::time::{Duration, Instant};
+
+#[cfg(windows)]
+use std::os::windows::io::AsRawHandle;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+pub const SSH_OPTS: &[&str] = &[
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=30",
+    "-o",
+    "ConnectionAttempts=1",
+    "-o",
+    "ServerAliveInterval=20",
+    "-o",
+    "ServerAliveCountMax=9",
+];
+
+const PLATFORM_CHECK: &str = r#"panel_check_arch() {
+  PANEL_MACHINE=$(uname -m) || return 1
+  case "$PANEL_MACHINE" in
+    aarch64|arm64) PANEL_NODE_ARCH=arm64 ;;
+    x86_64|amd64) PANEL_NODE_ARCH=x64 ;;
+    *) echo "✖ Unsupported VM architecture: $PANEL_MACHINE. Use ARM64 or x64 Linux."; return 1 ;;
+  esac
+  echo "• VM architecture: $PANEL_MACHINE (Node: $PANEL_NODE_ARCH)"
+}
+panel_check_node() {
+  PANEL_ACTUAL_ARCH=$(node -p 'process.arch') || {
+    echo "✖ Node cannot run. Run Initial setup to install Node.js for this VM."; return 1;
+  }
+  if [ "$PANEL_ACTUAL_ARCH" != "$PANEL_NODE_ARCH" ]; then
+    echo "✖ Node architecture $PANEL_ACTUAL_ARCH does not match $PANEL_MACHINE ($PANEL_NODE_ARCH). Install the native Node.js runtime before deploying."
+    return 1
+  fi
+}
+"#;
+
+const MEMORY_SCRIPT: &str = r#"set -e
+RAM_KB=$(awk '/MemTotal:/{print $2}' /proc/meminfo)
+SWAP_KB=$(awk '/SwapTotal:/{print $2}' /proc/meminfo)
+if [ "$RAM_KB" -lt 2097152 ] && [ "$SWAP_KB" -lt 1048576 ]; then
+  echo "• Preparing 2 GiB swap for this low-memory VM"
+  SWAPFILE=/var/swap.bot-panel
+  if ! sudo swapon --show=NAME --noheadings | grep -Fxq "$SWAPFILE"; then
+    if sudo test -e "$SWAPFILE"; then
+      echo "✖ $SWAPFILE already exists but is inactive. Inspect it before retrying; it will not be overwritten."; exit 1
+    fi
+    FREE_KB=$(df -Pk /var | awk 'NR==2{print $4}')
+    [ "$FREE_KB" -ge 3145728 ] || { echo "✖ At least 3 GiB free disk space is needed to create swap."; exit 1; }
+    sudo install -m 600 /dev/null "$SWAPFILE"
+    sudo dd if=/dev/zero of="$SWAPFILE" bs=1M count=2048 status=progress
+    sudo mkswap "$SWAPFILE"
+    sudo swapon "$SWAPFILE"
+  fi
+  if ! grep -Eq '^/var/swap[.]bot-panel[[:space:]]' /etc/fstab; then
+    echo '/var/swap.bot-panel none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+  fi
+fi
+if [ "$RAM_KB" -lt 2097152 ]; then
+  export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}"
+  export npm_config_jobs=1 MAKEFLAGS=-j1
+fi
+free -h
+if [ "$RAM_KB" -lt 786432 ]; then
+  echo "⚠ Less than 768 MiB RAM is visible to Linux. Swap helps, but package installation may still stall under memory pressure."
+fi
+"#;
+
+const STATUS_SCRIPT: &str = r#"echo "@@UP $(uptime -p)"; echo "@@LOAD $(cut -d' ' -f1-3 /proc/loadavg)"
+echo "@@MEM $(free -m | awk '/Mem/{print $3"/"$2" MB"}')"; echo "@@DISK $(df -h / | awk 'NR==2{print $3"/"$2" ("$5")"}')"
+echo "@@PM2 $(pm2 jlist 2>/dev/null | grep -m1 '^\[')"
+"#;
+
+#[derive(Debug, Clone, Default)]
+pub struct RemotePm2App {
+    pub name: String,
+    pub status: String,
+    pub uptime_ms: u64,
+    pub mem_bytes: u64,
+    pub cpu_pct: f64,
+    pub restarts: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RemoteStatusSnapshot {
+    pub up: String,
+    pub load: String,
+    pub mem: String,
+    pub disk: String,
+    pub apps: Vec<RemotePm2App>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RemoteActionParams {
+    pub log_lines: u32,
+    pub log_filter: String,
+    pub log_errors_only: bool,
+    pub custom_cmd: String,
+    pub other_apps: Vec<String>,
+}
+
+pub fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+pub fn wrap_bash_base64(script: &str) -> String {
+    format!(
+        "bash -lc \"$(echo {}|base64 -d)\"",
+        B64.encode(script.as_bytes())
+    )
+}
+
+pub fn auth_repo_url(repo: &str, token: &str) -> String {
+    if token.is_empty() || !repo.starts_with("https://") {
+        repo.to_string()
+    } else {
+        repo.replacen(
+            "https://",
+            &format!("https://{}@", percent_encode_token(token)),
+            1,
+        )
+    }
+}
+
+pub fn build_ecosystem_cjs(bot: &BotProfile) -> String {
+    let dir_json = serde_json::to_string(&bot.dir).unwrap_or_else(|_| "\"\"".to_string());
+    let name_json = serde_json::to_string(&bot.app).unwrap_or_else(|_| "\"\"".to_string());
+    let entry_json = serde_json::to_string(&bot.entry_file).unwrap_or_else(|_| "\"\"".to_string());
+    format!(
+        "// Generated by Local Bot Control Panel. Repository files are left intact.\n\
+const fs = require('fs');\n\
+const path = require('path');\n\
+const dir = {dir_json};\n\
+const name = {name_json};\n\
+const entry = {entry_json};\n\
+let app;\n\
+const source = path.join(dir, 'ecosystem.config.cjs');\n\
+if (entry) app = {{ script: entry }};\n\
+else if (fs.existsSync(source)) {{\n\
+  const apps = require(source).apps;\n\
+  if (!Array.isArray(apps) || !apps.length) throw new Error('Repository ecosystem has no apps. Set an entry file in the panel.');\n\
+  app = apps.find(a => a.name === name) || (apps.length === 1 ? apps[0] : null);\n\
+  if (!app) throw new Error('Repository defines multiple apps. Set an entry file or match the PM2 app name.');\n\
+}} else app = {{ script: 'npm', args: 'start', interpreter: 'none' }};\n\
+module.exports = {{ apps: [{{ ...app, name, cwd: dir }}] }};\n"
+    )
+}
+
+fn header_script(bot: &BotProfile) -> String {
+    format!(
+        "export GIT_TERMINAL_PROMPT=0 DEBIAN_FRONTEND=noninteractive\n\
+PM=apt-get; command -v dnf >/dev/null 2>&1 && PM=dnf\n\
+APP={}; DIR={}\n\
+cd \"$DIR\" 2>/dev/null || true\n",
+        sh_quote(&bot.app),
+        sh_quote(&bot.dir)
+    )
+}
+
+fn managed_files_snippet(bot: &BotProfile) -> String {
+    if !bot.managed {
+        return String::new();
+    }
+    let eco_b64 = B64.encode(build_ecosystem_cjs(bot).as_bytes());
+    format!(
+        "\nPANEL_DIR=\"$HOME/.bot-panel/{}\"\nmkdir -p \"$PANEL_DIR\"\nprintf '%s' {} | base64 -d > \"$PANEL_DIR/ecosystem.config.cjs\"\n",
+        bot.id,
+        sh_quote(&eco_b64)
+    )
+}
+
+fn pm_start_snippet(bot: &BotProfile) -> String {
+    let cfg_arg = if bot.managed {
+        "\"$PANEL_DIR/ecosystem.config.cjs\""
+    } else {
+        "ecosystem.config.cjs"
+    };
+    format!(
+        "{}\npm2 startOrReload {cfg_arg} --only \"$APP\" --update-env",
+        managed_files_snippet(bot)
+    )
+}
+
+fn scaffold_snippet(bot: &BotProfile) -> String {
+    format!(
+        "{}\ncd \"$DIR\"\n\
+if [ ! -e .env ]; then\n\
+  (umask 077; if [ -f .env.example ]; then cp .env.example .env; else printf '%s\\n' '# Add the environment variables required by this bot.' > .env; fi)\n\
+  chmod 600 .env\n\
+  echo \"• Created .env; upload this bot's credentials before deploying\"\n\
+fi\n\
+mkdir -p backups\n\
+echo \"✔ Bot folder and launch configuration ready: $DIR ($APP)\"\n",
+        managed_files_snippet(bot)
+    )
+}
+
+fn deploy_snippet(bot: &BotProfile, pull: bool) -> String {
+    let branch = if bot.branch.is_empty() {
+        "main"
+    } else {
+        bot.branch.as_str()
+    };
+    let pull_cmd = if pull {
+        format!("git pull --ff-only origin {}", sh_quote(branch))
+    } else {
+        "true".to_string()
+    };
+    let build_cmd = if bot.build_cmd.trim().is_empty() {
+        "true"
+    } else {
+        bot.build_cmd.trim()
+    };
+    let sync_cmd = if bot.cmd_sync_cmd.trim().is_empty() {
+        "echo \"Skipped (no command configured)\""
+    } else {
+        bot.cmd_sync_cmd.trim()
+    };
+    format!(
+        "set -e\nset -o pipefail\n{PLATFORM_CHECK}panel_check_arch\npanel_check_node\ncd \"$DIR\"\n{MEMORY_SCRIPT}\n{pull_cmd}\n\
+echo \"• Installing dependencies\"\n\
+if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then\n\
+  npm ci --include=dev --no-audit --no-fund\n\
+else\n\
+  npm install --include=dev --no-audit --no-fund\n\
+fi\n\
+echo \"• Building\"; {build_cmd}\n\
+echo \"• Command sync\"; {sync_cmd}\n\
+echo \"• Restarting bot\"; {}; pm2 save\n\
+pm2 status",
+        pm_start_snippet(bot)
+    )
+}
+
+pub fn build_remote_script(
+    server: &ServerConfig,
+    bot: &BotProfile,
+    action: &str,
+    params: &RemoteActionParams,
+) -> Option<String> {
+    let branch = if bot.branch.is_empty() {
+        "main"
+    } else {
+        bot.branch.as_str()
+    };
+    let repo_q = sh_quote(&auth_repo_url(&bot.repo, &server.token));
+    let branch_q = sh_quote(branch);
+    let lines = params.log_lines.max(1);
+    let err_flag = if params.log_errors_only { " --err" } else { "" };
+    let filter_pipe = if params.log_filter.trim().is_empty() {
+        String::new()
+    } else {
+        format!(" | grep -i --line-buffered -e {}", sh_quote(params.log_filter.trim()))
+    };
+
+    let body = match action {
+        "test" => format!(
+            "{PLATFORM_CHECK}echo \"Connected as $(whoami)@$(hostname)\"; . /etc/os-release; echo \"$PRETTY_NAME, kernel $(uname -r)\"\n\
+panel_check_arch\n\
+for tool in node npm pm2 git; do\n\
+  if command -v \"$tool\" >/dev/null 2>&1; then echo \"$tool: installed\";\n\
+  else echo \"⚠ $tool: not installed yet — run Initial setup\"; fi\n\
+done\n\
+echo \"✔ SSH connection works\""
+        ),
+        "setup" => format!(
+            "set -e\nset -o pipefail\n{PLATFORM_CHECK}panel_check_arch\n{MEMORY_SCRIPT}\n\
+echo \"• System packages + Node.js 22 LTS\"\n\
+if [ \"$PM\" = dnf ]; then\n\
+  echo \"• Installing system packages (one download at a time; optional dependencies disabled)\"\n\
+  sudo dnf -y --setopt=max_parallel_downloads=1 --setopt=install_weak_deps=False install git tar curl ca-certificates gcc-c++ make python3\n\
+  curl -fsSL https://rpm.nodesource.com/setup_22.x | sudo bash -\n\
+  sudo dnf -y --setopt=max_parallel_downloads=1 --setopt=install_weak_deps=False install nodejs\n\
+else\n\
+  sudo apt-get update -y\n\
+  sudo apt-get install -y git tar curl build-essential ca-certificates python3\n\
+  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -\n\
+  sudo apt-get install -y nodejs\n\
+fi\n\
+panel_check_node\n\
+echo \"• PM2 + boot autostart\"; sudo env \"NODE_OPTIONS=${{NODE_OPTIONS:-}}\" npm_config_jobs=1 MAKEFLAGS=-j1 npm i -g pm2@latest --no-audit --no-fund\n\
+sudo env PATH=\"$PATH:/usr/bin\" pm2 startup systemd -u \"$USER\" --hp \"$HOME\" >/dev/null || true\n\
+U={repo_q}\n\
+if [ -n \"$U\" ]; then\n\
+  if [ -d \"$DIR/.git\" ]; then git -C \"$DIR\" remote set-url origin \"$U\"; git -C \"$DIR\" pull --ff-only origin {branch_q}; else mkdir -p \"$(dirname \"$DIR\")\"; git clone -b {branch_q} \"$U\" \"$DIR\"; fi\n\
+else mkdir -p \"$DIR\"; fi\n\
+{}\n\
+echo \"node $(node -v) | pm2 $(pm2 -v)\"; echo \"✔ Next: Upload .env, then Pull & deploy\"",
+            scaffold_snippet(bot)
+        ),
+        "sysupdate" => "if [ \"$PM\" = dnf ]; then sudo dnf -y upgrade --refresh; else sudo apt-get update && sudo apt-get -y upgrade; fi\n[ -f /var/run/reboot-required ] && echo \"⚠ Reboot required\"; true".to_string(),
+        "memory" => MEMORY_SCRIPT.to_string(),
+        "npmupdate" => format!(
+            "{MEMORY_SCRIPT}\nsudo env \"NODE_OPTIONS=${{NODE_OPTIONS:-}}\" npm_config_jobs=1 MAKEFLAGS=-j1 npm i -g npm@latest pm2@latest --no-audit --no-fund && pm2 update; echo \"npm $(npm -v) | pm2 $(pm2 -v)\""
+        ),
+        "deploy" => deploy_snippet(bot, true),
+        "redeploy" => deploy_snippet(bot, false),
+        "prepare" => format!(
+            "set -e\nU={repo_q}\n\
+if [ -n \"$U\" ] && [ ! -d \"$DIR/.git\" ]; then\n\
+  command -v git >/dev/null || {{ echo \"✖ Git is missing. Run Initial setup first.\"; exit 1; }}\n\
+  mkdir -p \"$(dirname \"$DIR\")\"\n\
+  if [ -d \"$DIR\" ] && [ -n \"$(ls -A \"$DIR\")\" ]; then\n\
+    echo \"✖ Folder already contains files. Use Clone / update repo or choose an empty install folder.\"; exit 1\n\
+  fi\n\
+  git clone -b {branch_q} \"$U\" \"$DIR\"\n\
+else mkdir -p \"$DIR\"; fi\n{}",
+            scaffold_snippet(bot)
+        ),
+        "clone" => format!(
+            "set -e\ncommand -v git >/dev/null || {{ echo \"git is missing - run Initial setup first\"; exit 1; }}\n\
+U={repo_q}; B={branch_q}\n\
+if [ -d \"$DIR/.git\" ]; then\n\
+  echo \"• Repo exists, updating\"\n\
+  git -C \"$DIR\" remote set-url origin \"$U\"; git -C \"$DIR\" fetch origin \"$B\"; git -C \"$DIR\" checkout \"$B\" 2>/dev/null || true; git -C \"$DIR\" pull --ff-only origin \"$B\"\n\
+else\n\
+  mkdir -p \"$DIR\"\n\
+  if [ -z \"$(ls -A \"$DIR\")\" ]; then echo \"• Cloning\"; git clone -b \"$B\" \"$U\" \"$DIR\"\n\
+  else echo \"• Folder has files, adding the repo in place\"; cd \"$DIR\"; git init -q; git remote add origin \"$U\"; git fetch origin \"$B\"; git checkout -B \"$B\" \"origin/$B\"; fi\n\
+fi\n\
+cd \"$DIR\"; git log -3 --format='%h %ar %s'; {}\n\
+echo \"✔ Next: Upload .env, then Pull & deploy\"",
+            scaffold_snippet(bot)
+        ),
+        "resetrepo" => format!(
+            "set -e; cd \"$DIR\"; B={branch_q}; git fetch origin \"$B\"; git reset --hard \"origin/$B\"; git clean -fd -e .env -e '*.db*' -e backups/; git log -3 --format='%h %ar %s'"
+        ),
+        "gitstatus" => "cd \"$DIR\" && git remote -v && git status -sb && git log -5 --format='%h %ar %s'".to_string(),
+        "cmds" => {
+            let sync = if bot.cmd_sync_cmd.trim().is_empty() {
+                "echo \"No command sync configured for this bot\""
+            } else {
+                bot.cmd_sync_cmd.trim()
+            };
+            format!("set -e; cd \"$DIR\"; {sync}")
+        }
+        "start" => format!("set -e; cd \"$DIR\"; {}; pm2 save; pm2 status", pm_start_snippet(bot)),
+        "solo" => {
+            let stops = params
+                .other_apps
+                .iter()
+                .map(|app| {
+                    let aq = sh_quote(app);
+                    format!("if pm2 describe {aq} >/dev/null 2>&1; then pm2 stop {aq}; fi")
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            format!(
+                "set -e; cd \"$DIR\"\n{stops}\npm2 save\n{}; pm2 save; pm2 status",
+                pm_start_snippet(bot)
+            )
+        }
+        "stop" => "pm2 stop \"$APP\"; pm2 save; pm2 status".to_string(),
+        "restart" => "pm2 restart \"$APP\" --update-env; pm2 status".to_string(),
+        "status" => "pm2 status; echo; pm2 describe \"$APP\" 2>&1 | head -30".to_string(),
+        "logs" => format!("pm2 logs \"$APP\" --nostream --raw --lines {lines}{err_flag} 2>&1{filter_pipe}; true"),
+        "follow" => format!("timeout 900 pm2 logs \"$APP\" --raw --lines {lines}{err_flag} 2>&1{filter_pipe}; true"),
+        "flush" => "pm2 flush \"$APP\"; echo \"Logs flushed\"".to_string(),
+        "sysinfo" => "uptime; echo; free -h; echo; df -h /; echo; du -sh \"$DIR\" 2>/dev/null; echo; ps aux --sort=-%mem | head -6".to_string(),
+        "backup" => "cd \"$DIR\"; mkdir -p backups; for f in *.db; do [ -f \"$f\" ] && cp \"$f\" \"backups/${f%.db}-$(date +%Y%m%d-%H%M%S).db\" && echo \"saved $f\"; done; ls -lh backups | tail -8".to_string(),
+        "envshow" => "sed -E 's/=.*/=***/' \"$DIR/.env\" 2>&1".to_string(),
+        "reboot" => "sudo reboot".to_string(),
+        "custom" => {
+            if params.custom_cmd.trim().is_empty() {
+                "echo \"Type a command first\"".to_string()
+            } else {
+                params.custom_cmd.clone()
+            }
+        }
+        _ => return None,
+    };
+
+    Some(format!("{}{}", header_script(bot), body))
+}
+
+pub fn build_removal_script(
+    bot: &BotProfile,
+    other_remote_dirs: &[String],
+    delete_files: bool,
+) -> Result<String> {
+    if !bot
+        .id
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        || bot.id.is_empty()
+    {
+        bail!("Invalid bot profile ID.");
+    }
+    let clean_dir = normalize_posix_dir(&bot.dir)?;
+    let delete_guard = if delete_files {
+        let overlaps = other_remote_dirs
+            .iter()
+            .map(|other| {
+                format!(
+                    "OTHER=$(realpath -m -- {})\n\
+case \"$TARGET/\" in \"$OTHER/\"*) echo 'Folder overlaps another bot.'; exit 1;; esac\n\
+case \"$OTHER/\" in \"$TARGET/\"*) echo 'Folder contains another bot.'; exit 1;; esac",
+                    sh_quote(other)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!(
+            "HOME_DIR=$(realpath -e -- \"$HOME\")\n\
+TARGET=$(realpath -m -- \"$DIR\")\n\
+[ \"$TARGET\" = \"$DIR\" ] || {{ echo 'Refusing file deletion through a symlink.'; exit 1; }}\n\
+case \"$TARGET\" in \"$HOME_DIR\"/*) ;; *) echo 'File deletion requires a bot subfolder inside the SSH user home.'; exit 1;; esac\n\
+RELATIVE=${{TARGET#\"$HOME_DIR\"/}}\n\
+case \"$RELATIVE\" in .*|bots|bots/.*) echo 'Refusing deletion of a shared or hidden home folder.'; exit 1;; esac\n\
+{overlaps}\n"
+        )
+    } else {
+        String::new()
+    };
+
+    let managed_guard = if bot.managed {
+        format!(
+            "PANEL_DIR=\"$HOME/.bot-panel/{}\"\n\
+if [ -L \"$HOME/.bot-panel\" ] || [ -L \"$PANEL_DIR\" ]; then echo 'Refusing a symlinked panel configuration folder.'; exit 1; fi\n",
+            bot.id
+        )
+    } else {
+        String::new()
+    };
+
+    let managed_cleanup = if bot.managed {
+        "rm -f -- \"$PANEL_DIR/ecosystem.config.cjs\"\nrmdir -- \"$PANEL_DIR\" 2>/dev/null || true\n"
+    } else {
+        ""
+    };
+
+    let delete_action = if delete_files {
+        "rm -rf -- \"$TARGET\"\necho \"Removed bot files: $TARGET\""
+    } else {
+        "echo \"Kept bot files: $DIR\""
+    };
+
+    let app_json = serde_json::to_string(&bot.app)?;
+    let node_check = format!(
+        "let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',()=>{{try{{const apps=JSON.parse(s);if(!Array.isArray(apps))throw Error();process.stdout.write(apps.some(a=>a.name==={app_json})?'yes':'no');}}catch{{console.error('Could not read the PM2 process list.');process.exitCode=1;}}}});"
+    );
+
+    Ok(format!(
+        "set -euo pipefail\nAPP={}; DIR={}\ncd \"$HOME\"\n{delete_guard}{managed_guard}\
+PRESENT=$(pm2 jlist | node -e {})\n\
+if [ \"$PRESENT\" = yes ]; then pm2 delete \"$APP\"; fi\n\
+pm2 save --force\n\
+{managed_cleanup}{delete_action}\n\
+echo \"Removed PM2 app: $APP\"\n",
+        sh_quote(&bot.app),
+        sh_quote(&clean_dir),
+        sh_quote(&node_check)
+    ))
+}
+
+pub fn build_ssh_args(server: &ServerConfig, remote_script: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    if !server.key.trim().is_empty() {
+        args.push("-i".to_string());
+        args.push(server.key.trim().to_string());
+    }
+    args.push("-p".to_string());
+    args.push(if server.port.trim().is_empty() {
+        "22".to_string()
+    } else {
+        server.port.trim().to_string()
+    });
+    for opt in SSH_OPTS {
+        args.push((*opt).to_string());
+    }
+    args.push("-T".to_string());
+    args.push(format!("{}@{}", server.user.trim(), server.host.trim()));
+    args.push(wrap_bash_base64(remote_script));
+    args
+}
+
+pub fn build_scp_args(server: &ServerConfig, file_name: &str, remote_path: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    if !server.key.trim().is_empty() {
+        args.push("-i".to_string());
+        args.push(server.key.trim().to_string());
+    }
+    args.push("-P".to_string());
+    args.push(if server.port.trim().is_empty() {
+        "22".to_string()
+    } else {
+        server.port.trim().to_string()
+    });
+    for opt in SSH_OPTS {
+        args.push((*opt).to_string());
+    }
+    args.push(file_name.to_string());
+    args.push(format!(
+        "{}@{}:{}",
+        server.user.trim(),
+        server.host.trim(),
+        remote_path
+    ));
+    args
+}
+
+pub fn run_ssh_capture(
+    server: &ServerConfig,
+    remote_script: &str,
+    timeout: Duration,
+    masks: &[String],
+) -> Result<(i32, String)> {
+    if server.host.trim().is_empty() {
+        bail!("Set the Oracle VM host / IP in the sidebar first.");
+    }
+    let args = build_ssh_args(server, remote_script);
+    let mut cmd = Command::new("ssh");
+    cmd.args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let mut child = cmd.spawn().map_err(|e| anyhow::anyhow!("Failed to launch ssh: {e}"))?;
+    let job = create_kill_on_close_job().ok();
+    #[cfg(windows)]
+    if let Some(ref j) = job {
+        let _ = j.assign_process(child.as_raw_handle());
+    }
+
+    let out_pipe = child.stdout.take();
+    let err_pipe = child.stderr.take();
+    let t_out = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut r) = out_pipe {
+            let _ = std::io::Read::read_to_end(&mut r, &mut buf);
+        }
+        String::from_utf8_lossy(&buf).to_string()
+    });
+    let t_err = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut r) = err_pipe {
+            let _ = std::io::Read::read_to_end(&mut r, &mut buf);
+        }
+        String::from_utf8_lossy(&buf).to_string()
+    });
+
+    let started = Instant::now();
+    let code = loop {
+        match child.try_wait()? {
+            Some(status) => break status.code().unwrap_or(1),
+            None => {
+                if started.elapsed() >= timeout {
+                    if let Some(ref j) = job {
+                        let _ = j.terminate(124);
+                    }
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break 124;
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        }
+    };
+
+    let stdout = t_out.join().unwrap_or_default();
+    let stderr = t_err.join().unwrap_or_default();
+    let combined = if stderr.is_empty() {
+        stdout
+    } else if stdout.is_empty() {
+        stderr
+    } else {
+        format!("{stdout}\n{stderr}")
+    };
+    Ok((code, mask_secrets(&combined, masks)))
+}
+
+pub fn run_scp_file(server: &ServerConfig, local_file: &Path, remote_path: &str) -> Result<i32> {
+    if server.host.trim().is_empty() {
+        bail!("Set the Oracle VM host / IP in the sidebar first.");
+    }
+    let parent = local_file
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("Invalid local file path"))?;
+    let fname = local_file
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| anyhow::anyhow!("Invalid local filename"))?;
+    let args = build_scp_args(server, fname, remote_path);
+    let mut cmd = Command::new("scp");
+    cmd.args(&args)
+        .current_dir(parent)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let out = cmd.output()?;
+    if out.status.success() {
+        Ok(0)
+    } else {
+        let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        bail!(
+            "{}",
+            if msg.is_empty() {
+                format!("scp exited with code {:?}", out.status.code())
+            } else {
+                msg
+            }
+        );
+    }
+}
+
+pub fn run_remote_action(
+    server: &ServerConfig,
+    bot: &BotProfile,
+    action: &str,
+    params: &RemoteActionParams,
+    cancel: Arc<AtomicBool>,
+    mut emit: impl FnMut(String, LogLevel),
+) -> i32 {
+    let masks = server.mask_values();
+    let cwd = Path::new(".");
+
+    if action == "fixkey" {
+        if server.key.trim().is_empty() {
+            emit("✖ Set the SSH key file path in the sidebar first.".to_string(), LogLevel::Error);
+            return 1;
+        }
+        let user = std::env::var("USERNAME").unwrap_or_else(|_| "Users".to_string());
+        let grant = format!("{user}:R");
+        let c1 = run_streamed_cmd(
+            "icacls",
+            &[server.key.trim(), "/inheritance:r"],
+            cwd,
+            &masks,
+            cancel.clone(),
+            &mut emit,
+        );
+        let code = if c1 == 0 {
+            run_streamed_cmd(
+                "icacls",
+                &[server.key.trim(), "/grant:r", &grant],
+                cwd,
+                &masks,
+                cancel,
+                &mut emit,
+            )
+        } else {
+            c1
+        };
+        emit(
+            if code == 0 {
+                "✔ Done".to_string()
+            } else {
+                format!("✖ Failed (exit {code})")
+            },
+            if code == 0 { LogLevel::Success } else { LogLevel::Error },
+        );
+        return code;
+    }
+
+    if server.host.trim().is_empty() {
+        emit("✖ Set the host / IP in the sidebar first.".to_string(), LogLevel::Error);
+        return 1;
+    }
+
+    if action == "env" {
+        let local_env = bot.resolved_local_env();
+        if !local_env.is_file() {
+            emit(
+                format!(
+                    "✖ Local .env file not found at {}. Set its path in the sidebar.",
+                    local_env.display()
+                ),
+                LogLevel::Error,
+            );
+            return 1;
+        }
+        let remote_env = format!("{}/.env", bot.dir.trim_end_matches('/'));
+        emit(
+            format!("• Uploading {} → {remote_env}", local_env.display()),
+            LogLevel::Normal,
+        );
+        if let Err(e) = run_scp_file(server, &local_env, &remote_env) {
+            emit(format!("✖ {e}"), LogLevel::Error);
+            return 1;
+        }
+        let chmod_script = format!(
+            "{}chmod 600 \"$DIR/.env\"; echo \"✔ .env uploaded\"",
+            header_script(bot)
+        );
+        let ssh_args = build_ssh_args(server, &chmod_script);
+        let arg_refs: Vec<&str> = ssh_args.iter().map(|s| s.as_str()).collect();
+        let code = run_streamed_cmd("ssh", &arg_refs, cwd, &masks, cancel, &mut emit);
+        emit(
+            if code == 0 {
+                "✔ Done".to_string()
+            } else {
+                format!("✖ Failed (exit {code})")
+            },
+            if code == 0 { LogLevel::Success } else { LogLevel::Error },
+        );
+        return code;
+    }
+
+    if action == "code" {
+        let local_src = if !bot.local_bot.trim().is_empty() {
+            crate::config::expand_windows_env_vars(&bot.local_bot)
+        } else {
+            bot.resolved_local_dir()
+        };
+        if !local_src.is_dir() {
+            emit(
+                "✖ Local bot folder not found. Set its path in the sidebar.".to_string(),
+                LogLevel::Error,
+            );
+            return 1;
+        }
+        let tgz_name = format!("bot-upload-{}.tgz", uuid::Uuid::new_v4());
+        let tgz_path = std::env::temp_dir().join(&tgz_name);
+        emit(format!("• Packing {}", local_src.display()), LogLevel::Normal);
+        let tgz_str = tgz_path.to_string_lossy().to_string();
+        let src_str = local_src.to_string_lossy().to_string();
+        let tar_code = run_streamed_cmd(
+            "tar",
+            &[
+                "--exclude=node_modules",
+                "--exclude=.git",
+                "--exclude=dist",
+                "--exclude=.env",
+                "--exclude=*.db*",
+                "-czf",
+                &tgz_str,
+                "-C",
+                &src_str,
+                ".",
+            ],
+            cwd,
+            &masks,
+            cancel.clone(),
+            &mut emit,
+        );
+        if tar_code != 0 {
+            let _ = fs::remove_file(&tgz_path);
+            emit(format!("✖ Failed (exit {tar_code})"), LogLevel::Error);
+            return tar_code;
+        }
+
+        let remote_tgz = format!("/tmp/{tgz_name}");
+        emit(format!("• Uploading archive to {remote_tgz}"), LogLevel::Normal);
+        let scp_res = run_scp_file(server, &tgz_path, &remote_tgz);
+        let _ = fs::remove_file(&tgz_path);
+        if let Err(e) = scp_res {
+            emit(format!("✖ {e}"), LogLevel::Error);
+            return 1;
+        }
+
+        let extract_and_deploy = format!(
+            "{}mkdir -p \"$DIR\" && tar xzf {} -C \"$DIR\" && rm -f {}\n{}",
+            header_script(bot),
+            sh_quote(&remote_tgz),
+            sh_quote(&remote_tgz),
+            deploy_snippet(bot, false)
+        );
+        let ssh_args = build_ssh_args(server, &extract_and_deploy);
+        let arg_refs: Vec<&str> = ssh_args.iter().map(|s| s.as_str()).collect();
+        let code = run_streamed_cmd("ssh", &arg_refs, cwd, &masks, cancel, &mut emit);
+        emit_exit_hints(code, &mut emit);
+        return code;
+    }
+
+    let Some(remote_script) = build_remote_script(server, bot, action, params) else {
+        emit(format!("✖ Unknown remote action '{action}'"), LogLevel::Error);
+        return 1;
+    };
+    if cancel.load(Ordering::Relaxed) {
+        emit("■ Cancelled".to_string(), LogLevel::Warn);
+        return 1;
+    }
+    let ssh_args = build_ssh_args(server, &remote_script);
+    let arg_refs: Vec<&str> = ssh_args.iter().map(|s| s.as_str()).collect();
+    let code = run_streamed_cmd("ssh", &arg_refs, cwd, &masks, cancel, &mut emit);
+    emit_exit_hints(code, &mut emit);
+    code
+}
+
+fn emit_exit_hints(code: i32, emit: &mut impl FnMut(String, LogLevel)) {
+    if code == 137 {
+        emit(
+            "⚠ Exit 137 (SIGKILL) — often out-of-memory. Run Prepare Memory to add 2 GiB swap, then retry."
+                .to_string(),
+            LogLevel::Warn,
+        );
+    } else if code == 255 {
+        emit(
+            "⚠ SSH failed (exit 255). Verify VM status, public IP, SSH key permissions, and Oracle ingress rules."
+                .to_string(),
+            LogLevel::Warn,
+        );
+    }
+    if code == 0 {
+        emit("✔ Done".to_string(), LogLevel::Success);
+    } else {
+        emit(format!("✖ Failed (exit {code})"), LogLevel::Error);
+    }
+}
+
+pub fn fetch_remote_status(server: &ServerConfig) -> RemoteStatusSnapshot {
+    if server.host.trim().is_empty() {
+        return RemoteStatusSnapshot {
+            error: Some("Set the host / IP in the sidebar first.".to_string()),
+            ..Default::default()
+        };
+    }
+    let masks = server.mask_values();
+    match run_ssh_capture(server, STATUS_SCRIPT, Duration::from_secs(45), &masks) {
+        Ok((code, out)) => parse_status_output(code, &out),
+        Err(e) => RemoteStatusSnapshot {
+            error: Some(e.to_string()),
+            ..Default::default()
+        },
+    }
+}
+
+pub fn parse_status_output(code: i32, out: &str) -> RemoteStatusSnapshot {
+    let find_tag = |tag: &str| -> Option<String> {
+        let prefix = format!("@@{tag} ");
+        out.lines()
+            .find_map(|l| l.trim_start().strip_prefix(&prefix).map(|v| v.trim().to_string()))
+    };
+    let Some(up) = find_tag("UP") else {
+        let tail = out
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .rev()
+            .take(2)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join(" ");
+        return RemoteStatusSnapshot {
+            error: Some(if tail.is_empty() {
+                format!("No response from server (exit {code})")
+            } else {
+                tail
+            }),
+            ..Default::default()
+        };
+    };
+
+    if code != 0 {
+        return RemoteStatusSnapshot {
+            error: Some(format!("SSH status check exited with code {code}")),
+            ..Default::default()
+        };
+    }
+
+    #[derive(Deserialize)]
+    struct Pm2Raw {
+        name: String,
+        #[serde(default)]
+        pm2_env: Pm2EnvRaw,
+        #[serde(default)]
+        monit: Pm2MonitRaw,
+    }
+    #[derive(Deserialize, Default)]
+    struct Pm2EnvRaw {
+        #[serde(default)]
+        status: String,
+        #[serde(default)]
+        pm_uptime: u64,
+        #[serde(default)]
+        restart_time: u64,
+    }
+    #[derive(Deserialize, Default)]
+    struct Pm2MonitRaw {
+        #[serde(default)]
+        memory: u64,
+        #[serde(default)]
+        cpu: f64,
+    }
+
+    let pm2_json = find_tag("PM2").unwrap_or_else(|| "[]".to_string());
+    let apps = serde_json::from_str::<Vec<Pm2Raw>>(&pm2_json)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|a| RemotePm2App {
+            name: a.name,
+            status: a.pm2_env.status,
+            uptime_ms: a.pm2_env.pm_uptime,
+            mem_bytes: a.monit.memory,
+            cpu_pct: a.monit.cpu,
+            restarts: a.pm2_env.restart_time,
+        })
+        .collect();
+
+    RemoteStatusSnapshot {
+        up,
+        load: find_tag("LOAD").unwrap_or_else(|| "-".to_string()),
+        mem: find_tag("MEM").unwrap_or_else(|| "-".to_string()),
+        disk: find_tag("DISK").unwrap_or_else(|| "-".to_string()),
+        apps,
+        error: None,
+    }
+}
+
+pub fn classify_remote_line(line: &str) -> LogLevel {
+    classify_line(line, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::BotStore;
+
+    #[test]
+    fn generates_arm64_aware_setup_and_deploy_scripts() {
+        let mut store = BotStore::default();
+        store.server.host = "192.0.2.10".to_string();
+        store
+            .add_remote("Arena Bot", "https://github.com/org/arena.git", "dist/index.js")
+            .unwrap();
+        let bot = &store.bots[0];
+
+        let setup = build_remote_script(&store.server, bot, "setup", &RemoteActionParams::default()).unwrap();
+        assert!(setup.contains("panel_check_arch"));
+        assert!(setup.contains("panel_check_node"));
+        assert!(setup.contains("python3"));
+        assert!(setup.contains("ecosystem.config.cjs"));
+
+        let deploy = build_remote_script(&store.server, bot, "deploy", &RemoteActionParams::default()).unwrap();
+        assert!(deploy.contains("git pull --ff-only origin 'main'"));
+        assert!(deploy.contains("pm2 startOrReload"));
+    }
+
+    #[test]
+    fn parses_status_and_pm2_jlist() {
+        let raw = "\
+@@UP up 3 days, 4 hours\n\
+@@LOAD 0.12 0.18 0.15\n\
+@@MEM 420/980 MB\n\
+@@DISK 12G/45G (28%)\n\
+@@PM2 [{\"name\":\"my-bot\",\"pm2_env\":{\"status\":\"online\",\"pm_uptime\":1700000000000,\"restart_time\":2},\"monit\":{\"memory\":52428800,\"cpu\":1.5}}]\n";
+        let st = parse_status_output(0, raw);
+        assert!(st.error.is_none());
+        assert_eq!(st.up, "up 3 days, 4 hours");
+        assert_eq!(st.apps.len(), 1);
+        assert_eq!(st.apps[0].name, "my-bot");
+        assert_eq!(st.apps[0].status, "online");
+        assert_eq!(st.apps[0].restarts, 2);
+    }
+
+    #[test]
+    fn removal_script_includes_symlink_and_overlap_guards() {
+        let mut store = BotStore::default();
+        store.add_remote("Old Bot", "", "").unwrap();
+        let script = build_removal_script(&store.bots[0], &["/home/opc/bots/keep".to_string()], true).unwrap();
+        assert!(script.contains("Refusing file deletion through a symlink"));
+        assert!(script.contains("Folder overlaps another bot"));
+        assert!(script.contains("pm2 delete \"$APP\""));
+    }
+}

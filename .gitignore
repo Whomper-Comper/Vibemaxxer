@@ -3,6 +3,12 @@
 **/.env
 access-policy.toml
 **/access-policy.toml
+bot-panel-config.json
+**/bot-panel-config.json
+config.json
+**/config.json
+*.key
+*.pem
 
 # Build artifacts & local runtime data
 target/

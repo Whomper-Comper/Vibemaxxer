@@ -20,10 +20,13 @@ Vibemaxxer/
 │   ├── mcp/                                  # ANT TypeScript stdio MCP server + per-user installer
 │   ├── Start-Discord-Bot.cmd                 # One-click bot launcher
 │   └── Create-Desktop-Shortcut.cmd           # Creates a Windows Desktop shortcut
-└── utils/                                    # 3. Standalone developer utilities
-    └── antigravity-launcher/                 # Pure-Rust native project launcher GUI & sync CLI
-        ├── src/bin/antigravity-library.rs    # Sleek square pure-black egui desktop launcher
-        └── src/bin/antigravity-sync.rs       # Non-destructive manifest scanner & validator CLI
+└── utils/                                    # 3. Standalone & unified developer utilities
+    ├── antigravity-launcher/                 # Pure-Rust native project launcher GUI & sync CLI
+    │   ├── src/bin/antigravity-library.rs    # Unified sleek pure-black egui GUI (LIBRARY | BOT PANEL)
+    │   └── src/bin/antigravity-sync.rs       # Non-destructive manifest scanner & validator CLI
+    └── local-bot-control-panel/              # Dual-mode Windows Local + Oracle SSH Discord Bot Panel
+        ├── src/lib.rs                        # Embeddable crate (used by antigravity-launcher)
+        └── src/bin/local-bot-panel.rs        # Standalone native Windows desktop app
 ```
 
 ---
@@ -97,17 +100,34 @@ ant .\install.mjs --profile default --token <YOUR_PROFILE_MCP_TOKEN>
 
 ---
 
-## 3. Utilities (`utils/antigravity-launcher/`)
+## 3. Utilities (`utils/`)
+
+### `utils/antigravity-launcher/` — Antigravity Library (Standalone or Unified UI)
 
 Pure-Rust native project library launcher and manifest sync CLI for unified Antigravity project folders (`%USERPROFILE%\Downloads\Antigravity`). See [utils/antigravity-launcher/README.md](./utils/antigravity-launcher/README.md).
 
-- **`antigravity-library` (GUI)**: Native `egui`/`eframe` desktop app styled with the Rule 15 sleek square pure-black theme (zero glow), grouped project sidebar, search & filters (`All`, `Running`, `Pinned`, `Archive`), one-click Play/Stop/Restart, Windows Job Object process-tree cleanup (no orphaned child processes), live stdout/stderr console, Firefox URL opening, and ~1s hot-reload of `library.json`.
+- **`antigravity-library` (GUI)**: Native `egui`/`eframe` desktop app styled with the Rule 15 sleek square pure-black theme (zero glow), unified **`LIBRARY | BOT PANEL`** top-bar switcher (can also be built decoupled via `--no-default-features`), grouped project sidebar, search & filters (`All`, `Running`, `Pinned`, `Archive`), one-click Play/Stop/Restart, Windows Job Object process-tree cleanup, live stdout/stderr console, Firefox URL opening, and ~1s hot-reload of `library.json`.
 - **`antigravity-sync` (CLI)**: Non-destructive folder scanner (`sync`, `sync --prune`, `sync --dry-run`), schema validator (`validate`), project lister (`list --json`), and launch profile editor (`set-profile`).
+
+### `utils/local-bot-control-panel/` — Local Bot Control Panel (Windows Local + Oracle VM SSH)
+
+Pure-Rust dual-mode Discord bot control panel that runs either **standalone** (`local-bot-panel.exe`) or embedded inside **Antigravity Library**. See [utils/local-bot-control-panel/README.md](./utils/local-bot-control-panel/README.md).
+
+- **Local Windows Mode**: Manages local Discord bots natively on Windows with Job Object process-tree cleanup, runtime auto-detect (`ant`, `pnpm`, `npm`, `python`, `cargo`), Git pull/reset/status, dependency install/build/slash-command sync, redacted `.env` inspection, local DB backups, and live log streaming.
+- **Oracle Cloud VM Mode (SSH/PM2)**: Full Windows OpenSSH (`ssh`/`scp`/`tar`/`icacls`) parity with ARM64/x64 setup checks, 2 GiB swap prep, managed `ecosystem.config.cjs`, 30s PM2 status polling, live log following, and safe 3-mode removal.
+- **Dual-Mode File Explorer & Imports**: Inline file browser/editor for both local Windows folders and remote Linux VMs, plus one-click import from `library.json` and legacy `OracleDiscordBotControlPanel` `config.json`.
 
 ### Build & Use
 
 ```powershell
-cd utils\antigravity-launcher
+# Build standalone Local Bot Control Panel
+cd utils\local-bot-control-panel
+cargo test
+cargo build --release
+.\target\release\local-bot-panel.exe
+
+# Build unified Antigravity Library (LIBRARY | BOT PANEL) + sync CLI
+cd ..\antigravity-launcher
 cargo test
 cargo build --release
 
@@ -115,8 +135,9 @@ cargo build --release
 .\target\release\antigravity-sync.exe sync
 .\target\release\antigravity-sync.exe validate
 
-# Launch GUI
+# Launch unified GUI (or open straight into Bot Panel view)
 .\target\release\antigravity-library.exe
+.\target\release\antigravity-library.exe --view bots
 ```
 
 ---
