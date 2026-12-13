@@ -1,0 +1,66 @@
+# User-Managed Immutable Access Policy for Discord-Antigravity-MCP
+# Antigravity agents are mechanically blocked from editing this file.
+# Copy to `access-policy.toml` and customize everything here.
+
+[global]
+bridge_bind = "127.0.0.1:7842"
+ui_bind = "127.0.0.1:3141"
+database_path = "./data/bot.db"
+
+# Long-work Discord ping defaults (overridable per profile)
+long_work_threshold_secs = 120
+ping_on_complete = true
+ping_on_error = true
+
+# Discord interaction defaults
+use_threads_for_tasks = true
+max_reply_chunk_chars = 1900
+mention_browse_keywords = ["projects", "chats", "switch", "stop", "status", "help"]
+
+# GitHub commit history watcher defaults
+github_poll_interval_secs = 60
+github_seed_mode = "silent"         # "silent" | "latest_one"
+github_embed_color = 3109347        # #2f71e3 Antigravity blue
+
+# Embedded gem_harness-style Web UI & Discord Activity
+ui_enabled = true
+discord_activity_enabled = false    # Set true when serving over HTTPS for Discord Activities
+activity_origin = ""                # e.g. "https://your-tunnel.trycloudflare.com"
+antigravity_projects_dir = ""       # Optional override (defaults to ~/.gemini/config/projects)
+
+# --- User Profile Example ---
+[profiles.default]
+owner_discord_id = 123456789012345678
+default_channel_id = 0
+notify_channel_id = 0
+long_work_threshold_secs = 120
+default_model = "pro"               # "flash_lite" | "flash" | "pro"
+
+[profiles.default.github]
+username = "your-github-username"
+channel_id = 0
+repos = ["*"]                       # ["*"] for all account push events, or ["owner/repo"]
+token_env = "GITHUB_TOKEN"          # Name of env var in .env holding optional PAT
+
+# Allowed projects for this profile (ONLY listed projects appear in /projects, @Bot, MCP, and UI)
+[[profiles.default.projects]]
+id = "vibecode-qol"
+name = "Vibecode QOL"
+path = "C:\\Users\\YOUR_USER\\Downloads\\Vibecode-QOL"
+antigravity_project_id = ""         # Auto-resolved from ~/.gemini/config/projects if empty
+context_file = "Agent-Instructions/README.md"
+allowed_chats = ["*"]               # ["*"] or list of specific allowed conversation IDs
+allow_new_chats = true
+
+# Optional guest ceilings configured in policy (owner can also grant/revoke dynamically via /grant)
+# [[profiles.default.guests]]
+# discord_id = 987654321098765432
+# label = "friend"
+# allowed_projects = ["vibecode-qol"]
+# allowed_tools = ["get_mcp_context", "list_pending_tasks", "claim_task", "complete_task", "get_github_history"]
+# can_queue_actions = true
+# can_send_messages = false
+# max_per_hour = 10
+# max_per_day = 30
+# max_total = 200
+# expires_at_unix = 0               # 0 = never expires

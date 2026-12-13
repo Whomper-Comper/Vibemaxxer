@@ -1,0 +1,26 @@
+# Secrets & immutable local policy
+.env
+**/.env
+access-policy.toml
+**/access-policy.toml
+
+# Build artifacts & local runtime data
+target/
+**/target/
+data/
+**/data/
+node_modules/
+**/node_modules/
+*.db
+*.db-shm
+*.db-wal
+*.exe
+*.lnk
+
+# Temp, backups & OS files
+*.bak
+*.bak-*
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

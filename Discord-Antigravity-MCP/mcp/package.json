@@ -1,0 +1,11 @@
+{
+  "name": "discord-antigravity-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "ant src/server.ts",
+    "install-mcp": "ant install.mjs",
+    "test": "ant test/mcp_test.mjs"
+  }
+}

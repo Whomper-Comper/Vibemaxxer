@@ -1,0 +1,60 @@
+# Agent-Instructions
+
+Source-of-truth directory for global Antigravity customizations: universal rules (`AGENTS.md`), progressive-disclosure skills, and zero-token lifecycle hooks.
+
+## Directory Layout
+
+```text
+Agent-Instructions/
+├── README.md                        # This guide
+├── AGENTS.md                        # Repo-specific maintenance rules
+├── rules/
+│   └── AGENTS.md                    # Source for %USERPROFILE%\.gemini\AGENTS.md (16 rules)
+├── skills/                          # Source for %USERPROFILE%\.gemini\config\skills\ (7 skills)
+│   ├── ant-js/                      # ANT JS/TS runtime CLI, APIs, Windows gotchas
+│   ├── antigravity-library/         # Project library & library.json sync conventions
+│   ├── bug-hunt/                    # Structured audit playbook for "optimize and bughunt"
+│   ├── docs-sync/                   # Pre-push README/AGENTS.md & post-push worktree checklist
+│   ├── project-bootstrap/           # Clean new repo scaffold (ANT JS/TS or Python)
+│   ├── session-handoff/             # HANDOFF.md + safe cleanup + Delete-Request workflow
+│   └── windows-exe-release/         # Explicit EXE build & smoke-test checklist
+├── hooks/                           # Source for %USERPROFILE%\.gemini\config\hooks.json & hooks/
+│   ├── hooks.json                   # PreToolUse safety gate + PreInvocation/Stop ping config
+│   ├── safety-guard.mjs             # Fast ANT command & file guard (0 prompt tokens)
+│   └── long-work-ping.mjs           # Automatic Discord ping after long work (0 prompt tokens)
+└── scripts/
+    ├── sync.mjs                     # Primary ANT sync script (no PowerShell policy issues)
+    └── sync.ps1                     # PowerShell equivalent (run with -ExecutionPolicy Bypass)
+```
+
+## Syncing Changes to Antigravity
+
+Edit files inside `Agent-Instructions/` (never edit copies under `%USERPROFILE%\.gemini\` directly, or they will drift), then run:
+
+```powershell
+# Recommended (fast, uses ANT, no PowerShell ExecutionPolicy prompt):
+ant .\scripts\sync.mjs --dry-run
+ant .\scripts\sync.mjs
+
+# PowerShell alternative:
+powershell -ExecutionPolicy Bypass -File .\scripts\sync.ps1 -DryRun
+powershell -ExecutionPolicy Bypass -File .\scripts\sync.ps1
+```
+
+Open a **new Antigravity chat** after syncing so the updated global rules, skills, and hooks load cleanly.
+
+## What This Setup Provides
+
+- **Token-saving chat replies (Rule 6)**: Agents default to short, plain language without unsolicited internal walkthroughs, while keeping implementation plans, docs, handoffs, and `Delete-Request` explanations detailed.
+- **Hard safety gates (Rules 2, 3, 14 + `safety-guard.mjs`)**:
+  - Runs via `%USERPROFILE%\.ant\bin\ant.exe` (~20ms overhead, 0 prompt tokens) on `run_command`, `write_file`, and `edit_file`.
+  - **Hard-denies** agent edits to `access-policy.toml` or `discord-bot/.env`.
+  - Forces confirmation (`force_ask`) on `git push`, destructive Git operations (`reset --hard`, `clean -f`, `worktree remove --force`), and EXE/installer build tools (`ant compile`, `pyinstaller`, `nuitka`, `electron-builder`, `iscc`, `makensis`, `tauri build`).
+- **Automatic long-work Discord pings (`long-work-ping.mjs`)**: Tracks turn start on `PreInvocation` and notifies the local Discord bridge on `Stop` if elapsed time exceeds the configured threshold (default `120s`), failing silently if the bot is offline.
+- **Progressive-disclosure skills**: Full ANT docs, library conventions, and workflow playbooks live in `skills/`, costing only ~30 tokens idle per skill and loading only when triggered.
+- **Session handoff + `Delete-Request` (Rule 8)**: Asking for a handoff creates `HANDOFF.md`, removes only 100% disposable temp files, and outputs an explained `Delete-Request` list for anything uncertain before touching it.
+- **Windows + ANT + Firefox + Black UI defaults (Rules 7, 12, 15, 16)**: `%USERPROFILE%\.ant\bin` on User `PATH`, PowerShell 5.1 habits, Firefox (`C:\Program Files\Mozilla Firefox\firefox.exe`), sleek square pure-black zero-glow UI default, and unified Antigravity project library sync.
+
+## Optional Token-Saving Tip for MCPs
+
+If you have project-specific MCP servers in `%USERPROFILE%\.gemini\config\mcp_config.json` that you don't use in every session, wrap each one into a local Antigravity plugin under `%USERPROFILE%\.gemini\config\plugins\<name>\` (`plugin.json` + `mcp_config.json`) so you can toggle them on/off cleanly per workflow.

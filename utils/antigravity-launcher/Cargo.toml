@@ -1,0 +1,43 @@
+[package]
+name = "antigravity-library"
+version = "0.1.0"
+edition = "2024"
+description = "Pure-Rust native project launcher GUI and library sync CLI for unified Antigravity workspaces"
+
+[lib]
+name = "antigravity_library"
+path = "src/lib.rs"
+
+[[bin]]
+name = "antigravity-library"
+path = "src/bin/antigravity-library.rs"
+
+[[bin]]
+name = "antigravity-sync"
+path = "src/bin/antigravity-sync.rs"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+eframe = { version = "0.38", default-features = false, features = [
+    "default_fonts",
+    "system_fonts",
+    "clipboard",
+    "links",
+    "glow",
+] }
+rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.60", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tempfile = "3"

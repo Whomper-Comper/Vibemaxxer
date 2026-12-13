@@ -1,0 +1,17 @@
+# Secrets & immutable local policy
+.env
+access-policy.toml
+
+# Rust build artifacts & local DB
+discord-bot/target/
+discord-bot/data/
+*.db
+*.db-shm
+*.db-wal
+
+# ANT / JS
+node_modules/
+*.log
+*.tmp
+Thumbs.db
+.DS_Store

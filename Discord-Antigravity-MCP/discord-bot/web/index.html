@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Antigravity — Discord MCP</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Chrome Bar (mirrors gem_harness / Antigravity header) -->
+    <header class="topbar">
+      <div class="topbar-sidebar-zone">
+        <div class="ag-logo" title="Discord-Antigravity-MCP" aria-label="Antigravity">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3.2C8.4 3.2 5.6 10.6 3.5 19.6c-.2.8.6 1.4 1.3.9 2.3-1.7 4.6-2.7 7.2-2.7s4.9 1 7.2 2.7c.7.5 1.5-.1 1.3-.9C18.4 10.6 15.6 3.2 12 3.2Zm0 4.6c1.4 0 2.7 3.1 3.6 6.8-1.1-.4-2.3-.6-3.6-.6s-2.5.2-3.6.6c.9-3.7 2.2-6.8 3.6-6.8Z" fill="currentColor"/>
+          </svg>
+        </div>
+
+        <button type="button" id="toggle-sidebar-btn" class="chrome-icon-btn" title="Toggle sidebar" aria-label="Toggle sidebar">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.25"/>
+            <line x1="5.5" y1="2.5" x2="5.5" y2="13.5" stroke="currentColor" stroke-width="1.25"/>
+          </svg>
+        </button>
+
+        <button type="button" id="refresh-state-btn" class="chrome-icon-btn" title="Refresh state" aria-label="Refresh state">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.8h-2.8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="topbar-main-zone">
+        <div class="breadcrumbs">
+          <button type="button" id="profile-pill-btn" class="crumb-ws" title="Active profile">
+            <span id="profile-name">profile</span>
+          </button>
+          <span class="crumb-sep" aria-hidden="true">/</span>
+          <span id="active-project-title" class="crumb-title truncate">Select Project</span>
+          <span id="active-chat-badge" class="topbar-meta mono hidden"></span>
+        </div>
+
+        <div class="topbar-actions">
+          <span id="role-badge" class="topbar-meta mono">owner</span>
+
+          <button type="button" id="discord-status-pill" class="browser-pill" title="Discord Bot & Antigravity Bridge status">
+            <span id="discord-dot" class="status-dot dot-muted" aria-hidden="true"></span>
+            <span id="discord-status-text">Standby</span>
+          </button>
+
+          <button type="button" id="toggle-inspector-btn" class="chrome-icon-btn" title="Toggle Inspector pane" aria-label="Toggle Inspector pane" aria-pressed="true">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.25"/>
+              <line x1="10.5" y1="2.5" x2="10.5" y2="13.5" stroke="currentColor" stroke-width="1.25"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 3-Zone Workspace Grid -->
+    <div class="workspace-grid" id="workspace-grid">
+      <!-- Left Sidebar -->
+      <aside class="sidebar scroller" id="sidebar" aria-label="Allowed projects and views">
+        <div class="sidebar-top">
+          <button type="button" id="new-chat-btn" class="new-conv-btn">
+            <span class="plus-glyph" aria-hidden="true">+</span>
+            <span>New Discord Session</span>
+          </button>
+
+          <nav class="sidebar-nav" aria-label="Inspector views">
+            <button type="button" id="nav-context-btn" class="nav-row">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M3.5 2.5h6l3 3v8h-9v-11Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+                <path d="M9.5 2.5v3h3" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+              </svg>
+              <span>Project Context</span>
+            </button>
+
+            <button type="button" id="nav-github-btn" class="nav-row">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="5" cy="4.5" r="1.5" stroke="currentColor" stroke-width="1.2"/>
+                <circle cx="5" cy="11.5" r="1.5" stroke="currentColor" stroke-width="1.2"/>
+                <circle cx="11" cy="6.5" r="1.5" stroke="currentColor" stroke-width="1.2"/>
+                <path d="M5 6v4M6.5 4.5h2c1.4 0 2.5.9 2.5 2" stroke="currentColor" stroke-width="1.2"/>
+              </svg>
+              <span>GitHub Feed</span>
+            </button>
+
+            <button type="button" id="nav-guests-btn" class="nav-row">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="6.5" cy="5.5" r="2.2" stroke="currentColor" stroke-width="1.2"/>
+                <path d="M2.5 13c.5-2.1 2.1-3.2 4-3.2s3.5 1.1 4 3.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+                <path d="M11.5 6.5v3M10 8h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              </svg>
+              <span>Guests &amp; Quotas</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-group">
+          <div class="group-header">
+            <span>Allowed Projects</span>
+            <span id="project-count" class="group-count">0</span>
+          </div>
+          <ul id="projects-list" class="sessions-list"></ul>
+
+          <div class="group-header" style="margin-top: 12px;">
+            <span>Allowed Chats</span>
+            <span id="chat-count" class="group-count">0</span>
+          </div>
+          <ul id="chats-list" class="sessions-list"></ul>
+        </div>
+
+        <div class="sidebar-footer">
+          <button type="button" id="policy-btn" class="nav-row">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2l5 2.2v3.6c0 3.3-2.1 5.6-5 6.4-2.9-.8-5-3.1-5-6.4V4.2L8 2Z" stroke="currentColor" stroke-width="1.25"/>
+            </svg>
+            <span>Immutable Policy</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Center Pure-Black Chat & Task Stream -->
+      <main class="chat-pane">
+        <div id="chat-stream" class="chat-stream scroller" aria-live="polite"></div>
+
+        <!-- Bottom Floating Antigravity Composer -->
+        <div class="composer-outer">
+          <div id="streaming-bar" class="streaming-bar hidden">
+            <span class="spinner-ring" aria-hidden="true"></span>
+            <span id="streaming-label" class="streaming-label">Active Tasks</span>
+            <span id="streaming-preview" class="streaming-preview truncate mono"></span>
+          </div>
+
+          <form id="composer-form" class="composer-card">
+            <textarea
+              id="prompt-input"
+              rows="2"
+              placeholder="Prompt active project / chat (loads its context_file automatically)"
+              aria-label="Prompt Antigravity"
+            ></textarea>
+
+            <div class="composer-toolbar">
+              <div class="composer-tools-left">
+                <span id="composer-project-chip" class="toolbar-chip mono">
+                  <span id="composer-project-label">no project</span>
+                </span>
+                <button type="button" id="bind-project-btn" class="flat-btn flat-btn-xs" title="Bind selected project to default Discord channel">
+                  Bind Channel
+                </button>
+              </div>
+
+              <div class="composer-tools-right">
+                <button type="submit" id="send-btn" class="send-circle" title="Send prompt" aria-label="Send prompt">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M3.2 8h9.6M8.6 3.8L12.8 8l-4.2 4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </main>
+
+      <!-- Right On-Demand Inspector Pane -->
+      <aside class="inspector-pane" id="inspector-pane" aria-label="Tasks, GitHub, and Quotas">
+        <div class="inspector-header">
+          <div class="inspector-tabs" role="tablist">
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tasks">Tasks</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="github">GitHub</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="guests">Guests</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="policy">Policy</button>
+          </div>
+          <button type="button" id="close-inspector-btn" class="chrome-icon-btn" title="Close pane" aria-label="Close pane">&#x2715;</button>
+        </div>
+
+        <div class="inspector-body scroller">
+          <section id="tab-tasks" class="tab-panel">
+            <div id="tasks-container" class="inspector-list">
+              <div class="empty-hint">No tasks queued yet.</div>
+            </div>
+          </section>
+
+          <section id="tab-github" class="tab-panel hidden">
+            <div class="terminal-toolbar">
+              <span class="mono muted" id="github-user-label">GitHub Commits</span>
+              <button type="button" id="poll-github-btn" class="flat-btn flat-btn-xs">Poll Now</button>
+            </div>
+            <div id="commits-container" class="inspector-list">
+              <div class="empty-hint">No commits tracked yet.</div>
+            </div>
+          </section>
+
+          <section id="tab-guests" class="tab-panel hidden">
+            <div id="guests-container" class="inspector-list">
+              <div class="empty-hint">No delegated guest grants. Use <code>/grant</code> in Discord to share MCP access.</div>
+            </div>
+          </section>
+
+          <section id="tab-policy" class="tab-panel hidden">
+            <div id="policy-container" class="inspector-list"></div>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Native Modal Dialog: Project Context File Preview -->
+  <dialog id="context-dialog" class="modal-dialog" closedby="any" aria-labelledby="context-dialog-title">
+    <h1 id="context-dialog-title" class="dialog-title">Project Context File</h1>
+    <p id="context-dialog-sub" class="dialog-desc mono"></p>
+    <pre id="context-dialog-body" class="tool-pre scroller"></pre>
+    <div class="dialog-actions">
+      <button type="button" id="context-close-btn" class="flat-btn flat-btn-primary">Close</button>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Launch Token Unlock -->
+  <dialog id="auth-dialog" class="modal-dialog" closedby="none" aria-labelledby="auth-dialog-title">
+    <h1 id="auth-dialog-title" class="dialog-title">Unlock Discord-Antigravity Activity</h1>
+    <p class="dialog-desc">Enter the launch token printed in the bot terminal (or use the tokenized URL).</p>
+    <form id="auth-form">
+      <label class="field-label" for="auth-token-input">Launch token</label>
+      <input type="password" id="auth-token-input" class="text-input mono" autocomplete="off" required autofocus>
+      <div id="auth-error" class="form-error" aria-live="polite"></div>
+      <div class="dialog-actions">
+        <button type="submit" class="flat-btn flat-btn-primary">Unlock</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+{
+  "vibecode-safety-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "%USERPROFILE%\\.ant\\bin\\ant.exe %USERPROFILE%\\.gemini\\config\\hooks\\safety-guard.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "vibecode-long-work-ping": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "%USERPROFILE%\\.ant\\bin\\ant.exe %USERPROFILE%\\.gemini\\config\\hooks\\long-work-ping.mjs",
+        "timeout": 3
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "%USERPROFILE%\\.ant\\bin\\ant.exe %USERPROFILE%\\.gemini\\config\\hooks\\long-work-ping.mjs",
+        "timeout": 4
+      }
+    ]
+  }
+}
