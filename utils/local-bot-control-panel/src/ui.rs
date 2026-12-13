@@ -32,6 +32,13 @@ enum WorkspaceTab {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TargetFilter {
+    All,
+    Local,
+    Remote,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ConsoleMode {
     ActionOutput,
     BotLiveLogs,
@@ -125,6 +132,7 @@ pub struct BotPanelState {
     local_mgr: LocalBotManager,
 
     bot_search: String,
+    target_filter: TargetFilter,
     tab: WorkspaceTab,
     console_mode: ConsoleMode,
 
@@ -220,6 +228,7 @@ impl BotPanelState {
             store,
             local_mgr: LocalBotManager::new(),
             bot_search: String::new(),
+            target_filter: TargetFilter::All,
             tab: WorkspaceTab::Control,
             console_mode: ConsoleMode::ActionOutput,
             activity_state: ActivityState::Idle,
@@ -547,21 +556,65 @@ impl BotPanelState {
         }
         if self.store.select(id).is_ok() {
             self.save_store();
-            self.exp_entries.clear();
-            self.exp_open_file = None;
-            self.exp_editor_buf.clear();
-            self.exp_loaded_for.clear();
-            if let Some(bot) = self.store.active_bot() {
-                self.exp_path = match bot.target {
-                    BotTarget::LocalWindows => bot.local_dir.clone(),
-                    BotTarget::RemoteOracle => bot.dir.clone(),
-                };
-                if bot.target == BotTarget::RemoteOracle && !self.store.server.host.is_empty() {
-                    self.trigger_remote_status();
+            self.sync_view_to_selected();
+        }
+    }
+
+    fn sync_view_to_selected(&mut self) {
+        self.exp_entries.clear();
+        self.exp_open_file = None;
+        self.exp_editor_buf.clear();
+        self.exp_loaded_for.clear();
+        if let Some(bot) = self.store.active_bot() {
+            self.exp_path = match bot.target {
+                BotTarget::LocalWindows => bot.local_dir.clone(),
+                BotTarget::RemoteOracle => bot.dir.clone(),
+            };
+            if bot.target == BotTarget::RemoteOracle && !self.store.server.host.is_empty() {
+                self.trigger_remote_status();
+            }
+            if self.tab == WorkspaceTab::FileExplorer {
+                self.trigger_explorer_list(self.exp_path.clone());
+            }
+        }
+    }
+
+    fn switch_active_bot_target(&mut self, new_target: BotTarget) {
+        if self.action_busy {
+            return;
+        }
+        let Some(bot) = self.store.active_bot().cloned() else {
+            return;
+        };
+        if bot.target == new_target {
+            return;
+        }
+        if self.config_dirty {
+            self.save_store();
+        }
+        match self.store.switch_bot_target(&bot.id, new_target) {
+            Ok(()) => {
+                self.save_store();
+                self.sync_view_to_selected();
+                if self.target_filter == TargetFilter::Local && new_target == BotTarget::RemoteOracle {
+                    self.target_filter = TargetFilter::Remote;
+                } else if self.target_filter == TargetFilter::Remote
+                    && new_target == BotTarget::LocalWindows
+                {
+                    self.target_filter = TargetFilter::Local;
                 }
-                if self.tab == WorkspaceTab::FileExplorer {
-                    self.trigger_explorer_list(self.exp_path.clone());
-                }
+                self.push_action_line(
+                    format!(
+                        "• Switched '{}' target mode to {}",
+                        bot.name,
+                        new_target.label()
+                    ),
+                    LogLevel::Header,
+                );
+            }
+            Err(e) => {
+                self.save_error = true;
+                self.save_status = format!("Switch error: {e}");
             }
         }
     }
@@ -932,6 +985,76 @@ impl BotPanelState {
                         });
 
                         ui.add_space(6.0);
+                        // Target filter & quick mode switcher (ALL | LOCAL | ORACLE SSH)
+                        let total_cnt = self.store.bots.len();
+                        let local_cnt = self
+                            .store
+                            .bots
+                            .iter()
+                            .filter(|b| b.target == BotTarget::LocalWindows)
+                            .count();
+                        let remote_cnt = self
+                            .store
+                            .bots
+                            .iter()
+                            .filter(|b| b.target == BotTarget::RemoteOracle)
+                            .count();
+                        ui.horizontal(|ui| {
+                            for (flt, lbl) in [
+                                (TargetFilter::All, format!("ALL ({total_cnt})")),
+                                (TargetFilter::Local, format!("LOCAL ({local_cnt})")),
+                                (TargetFilter::Remote, format!("ORACLE SSH ({remote_cnt})")),
+                            ] {
+                                let active = self.target_filter == flt;
+                                let btn = egui::Button::new(
+                                    RichText::new(lbl)
+                                        .size(10.5)
+                                        .strong()
+                                        .color(if active { TEXT_PRIMARY } else { TEXT_SECONDARY }),
+                                )
+                                .fill(if active { BG_ACTIVE } else { BG_SURFACE })
+                                .stroke(Stroke::new(
+                                    1.0,
+                                    if active { TEXT_PRIMARY } else { BORDER_HAIRLINE },
+                                ))
+                                .corner_radius(CornerRadius::same(2));
+                                if ui.add(btn).clicked() {
+                                    self.target_filter = flt;
+                                    // Auto-select first matching bot if current bot doesn't match filter
+                                    let matches_active = self.store.active_bot().is_some_and(|b| {
+                                        match flt {
+                                            TargetFilter::All => true,
+                                            TargetFilter::Local => {
+                                                b.target == BotTarget::LocalWindows
+                                            }
+                                            TargetFilter::Remote => {
+                                                b.target == BotTarget::RemoteOracle
+                                            }
+                                        }
+                                    });
+                                    if !matches_active
+                                        && let Some(first_id) = self
+                                            .store
+                                            .bots
+                                            .iter()
+                                            .find(|b| match flt {
+                                                TargetFilter::All => true,
+                                                TargetFilter::Local => {
+                                                    b.target == BotTarget::LocalWindows
+                                                }
+                                                TargetFilter::Remote => {
+                                                    b.target == BotTarget::RemoteOracle
+                                                }
+                                            })
+                                            .map(|b| b.id.clone())
+                                    {
+                                        self.select_bot(&first_id);
+                                    }
+                                }
+                            }
+                        });
+
+                        ui.add_space(4.0);
                         ui.add(
                             egui::TextEdit::singleline(&mut self.bot_search)
                                 .desired_width(ui.available_width())
@@ -952,6 +1075,16 @@ impl BotPanelState {
                             );
                         } else {
                             for b in &bots_snap {
+                                match self.target_filter {
+                                    TargetFilter::All => {}
+                                    TargetFilter::Local if b.target != BotTarget::LocalWindows => {
+                                        continue;
+                                    }
+                                    TargetFilter::Remote if b.target != BotTarget::RemoteOracle => {
+                                        continue;
+                                    }
+                                    _ => {}
+                                }
                                 if !q.is_empty()
                                     && !b.name.to_ascii_lowercase().contains(&q)
                                     && !b.app.to_ascii_lowercase().contains(&q)
@@ -1054,25 +1187,33 @@ impl BotPanelState {
                                 .changed();
 
                             ui.label(RichText::new("Target Mode").size(11.0).color(TEXT_MUTED));
-                            egui::ComboBox::from_id_salt("bot_target_mode")
-                                .selected_text(bot.target.label())
-                                .width(ui.available_width())
-                                .show_ui(ui, |ui| {
-                                    changed |= ui
-                                        .selectable_value(
-                                            &mut bot.target,
-                                            BotTarget::LocalWindows,
-                                            BotTarget::LocalWindows.label(),
-                                        )
-                                        .changed();
-                                    changed |= ui
-                                        .selectable_value(
-                                            &mut bot.target,
-                                            BotTarget::RemoteOracle,
-                                            BotTarget::RemoteOracle.label(),
-                                        )
-                                        .changed();
-                                });
+                            let cur_target = bot.target;
+                            let mut switch_req: Option<BotTarget> = None;
+                            ui.horizontal(|ui| {
+                                for (tgt, lbl, col) in [
+                                    (BotTarget::LocalWindows, "LOCAL WINDOWS", ACCENT_LOCAL),
+                                    (BotTarget::RemoteOracle, "ORACLE SSH", ACCENT_REMOTE),
+                                ] {
+                                    let active = cur_target == tgt;
+                                    let btn = egui::Button::new(
+                                        RichText::new(lbl)
+                                            .size(10.5)
+                                            .strong()
+                                            .color(if active { col } else { TEXT_MUTED }),
+                                    )
+                                    .fill(if active { BG_ACTIVE } else { BG_SURFACE })
+                                    .stroke(Stroke::new(
+                                        1.0,
+                                        if active { col } else { BORDER_HAIRLINE },
+                                    ))
+                                    .corner_radius(CornerRadius::same(2));
+                                    if ui.add_enabled(!self.action_busy, btn).clicked()
+                                        && cur_target != tgt
+                                    {
+                                        switch_req = Some(tgt);
+                                    }
+                                }
+                            });
 
                             match bot.target {
                                 BotTarget::LocalWindows => {
@@ -1298,6 +1439,9 @@ impl BotPanelState {
                             if changed {
                                 self.config_dirty = true;
                             }
+                            if let Some(new_tgt) = switch_req {
+                                self.switch_active_bot_target(new_tgt);
+                            }
                         }
 
                         // Shared Oracle SSH Server Section
@@ -1481,6 +1625,31 @@ impl BotPanelState {
                                 BotTarget::RemoteOracle => ACCENT_REMOTE,
                             };
                             badge(ui, bot.target.label(), tc);
+
+                            let (switch_lbl, next_target) = match bot.target {
+                                BotTarget::LocalWindows => {
+                                    ("⇄ SWITCH TO ORACLE SSH", BotTarget::RemoteOracle)
+                                }
+                                BotTarget::RemoteOracle => {
+                                    ("⇄ SWITCH TO LOCAL", BotTarget::LocalWindows)
+                                }
+                            };
+                            let switch_btn = egui::Button::new(
+                                RichText::new(switch_lbl)
+                                    .size(10.5)
+                                    .strong()
+                                    .color(TEXT_PRIMARY),
+                            )
+                            .fill(BG_SURFACE)
+                            .stroke(Stroke::new(1.0, BORDER_CONTROL))
+                            .corner_radius(CornerRadius::same(2));
+                            if ui
+                                .add_enabled(!self.action_busy, switch_btn)
+                                .on_hover_text("Toggle this bot between Local Windows and Oracle VM SSH mode")
+                                .clicked()
+                            {
+                                self.switch_active_bot_target(next_target);
+                            }
                         });
                         ui.label(
                             RichText::new(bot.subtitle())

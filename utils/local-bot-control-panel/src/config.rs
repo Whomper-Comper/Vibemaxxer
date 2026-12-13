@@ -594,18 +594,97 @@ impl BotStore {
         Some(format!("{:x}", digest))
     }
 
+    /// Switches a bot between `LocalWindows` and `RemoteOracle`, auto-populating required PM2/Linux
+    /// defaults on first switch to Oracle SSH while preserving all existing fields.
+    pub fn switch_bot_target(&mut self, id: &str, new_target: BotTarget) -> Result<()> {
+        let home = if self.server.user == "root" {
+            "/root".to_string()
+        } else {
+            let u = if self.server.user.is_empty() {
+                "opc"
+            } else {
+                self.server.user.as_str()
+            };
+            format!("/home/{u}")
+        };
+
+        let existing_apps: HashSet<String> = self
+            .bots
+            .iter()
+            .filter(|b| b.id != id && b.target == BotTarget::RemoteOracle && !b.app.is_empty())
+            .map(|b| b.app.clone())
+            .collect();
+        let existing_dirs: HashSet<String> = self
+            .bots
+            .iter()
+            .filter(|b| b.id != id && b.target == BotTarget::RemoteOracle && !b.dir.is_empty())
+            .map(|b| b.dir.clone())
+            .collect();
+
+        let bot = self
+            .bots
+            .iter_mut()
+            .find(|b| b.id == id)
+            .context("Unknown bot profile")?;
+
+        if bot.target == new_target {
+            return Ok(());
+        }
+        bot.target = new_target;
+
+        if new_target == BotTarget::RemoteOracle {
+            if bot.app.trim().is_empty() || !is_valid_pm2_name(&bot.app) {
+                let base = slugify_pm2(&bot.name);
+                let mut slug = base.clone();
+                let mut n = 2usize;
+                while existing_apps.contains(&slug)
+                    || existing_dirs.contains(&format!("{home}/bots/{slug}"))
+                {
+                    slug = format!("{base}-{n}");
+                    n += 1;
+                }
+                bot.app = slug.clone();
+                if bot.dir.trim().is_empty() {
+                    bot.dir = format!("{home}/bots/{slug}");
+                }
+            } else if bot.dir.trim().is_empty() {
+                bot.dir = format!("{home}/bots/{}", bot.app);
+            }
+        }
+
+        self.validate()
+    }
+
     /// Merges bots and server settings from an existing OracleDiscordBotControlPanel `config.json`.
     pub fn import_from_oracle_config(&mut self, path: &Path) -> Result<usize> {
         let imported = Self::load_or_init(path)?;
-        if self.server.host.is_empty() && !imported.server.host.is_empty() {
-            self.server = imported.server.clone();
+        if self.server.host.trim().is_empty() && !imported.server.host.trim().is_empty() {
+            self.server.host = imported.server.host.clone();
         }
+        if !imported.server.port.trim().is_empty()
+            && (self.server.port.trim().is_empty() || self.server.port == "22")
+        {
+            self.server.port = imported.server.port.clone();
+        }
+        if !imported.server.user.trim().is_empty()
+            && (self.server.user.trim().is_empty() || self.server.user == "opc")
+        {
+            self.server.user = imported.server.user.clone();
+        }
+        if self.server.key.trim().is_empty() && !imported.server.key.trim().is_empty() {
+            self.server.key = imported.server.key.clone();
+        }
+        if self.server.token.trim().is_empty() && !imported.server.token.trim().is_empty() {
+            self.server.token = imported.server.token.clone();
+        }
+        self.server.sanitize_paths();
+
         let mut added = 0usize;
         for mut bot in imported.bots {
+            bot.target = BotTarget::RemoteOracle;
             let exists = self.bots.iter().any(|existing| {
                 existing.id == bot.id
                     || (existing.target == BotTarget::RemoteOracle
-                        && bot.target == BotTarget::RemoteOracle
                         && existing.app == bot.app
                         && !bot.app.is_empty())
             });
@@ -1124,5 +1203,33 @@ mod tests {
             store.import_from_library_manifest(&manifest_path, root).unwrap(),
             0
         );
+    }
+
+    #[test]
+    fn switches_target_between_local_and_oracle_ssh() {
+        let mut store = BotStore::default();
+        let id = store
+            .add_local(
+                "Discord Antigravity Bot",
+                r"C:\Bots\discord-antigravity",
+                "",
+                LocalRuntime::RustCargo,
+                "",
+                "",
+                "",
+                "",
+            )
+            .unwrap();
+        store.switch_bot_target(&id, BotTarget::RemoteOracle).unwrap();
+        let b = store.active_bot().unwrap();
+        assert_eq!(b.target, BotTarget::RemoteOracle);
+        assert_eq!(b.app, "discord-antigravity-bot");
+        assert_eq!(b.dir, "/home/opc/bots/discord-antigravity-bot");
+
+        store.switch_bot_target(&id, BotTarget::LocalWindows).unwrap();
+        let b2 = store.active_bot().unwrap();
+        assert_eq!(b2.target, BotTarget::LocalWindows);
+        assert_eq!(b2.local_dir, r"C:\Bots\discord-antigravity");
+        assert_eq!(b2.app, "discord-antigravity-bot");
     }
 }

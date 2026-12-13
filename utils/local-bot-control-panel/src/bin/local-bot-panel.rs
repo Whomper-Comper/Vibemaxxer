@@ -2,7 +2,7 @@
 
 use clap::Parser;
 use eframe::egui;
-use local_bot_control_panel::config::{default_antigravity_root, resolve_config_path};
+use local_bot_control_panel::config::{BotStore, default_antigravity_root, resolve_config_path};
 use local_bot_control_panel::ui::StandaloneBotPanelApp;
 use std::path::PathBuf;
 
@@ -19,6 +19,14 @@ struct Args {
     /// Optional Antigravity Library root folder (used for importing Discord bots from library.json)
     #[arg(long)]
     library_root: Option<PathBuf>,
+
+    /// Optional path to an Oracle Bot Control Panel config.json to import on startup
+    #[arg(long)]
+    import_oracle: Option<PathBuf>,
+
+    /// Apply imports and save config without launching the GUI window
+    #[arg(long)]
+    headless: bool,
 }
 
 fn main() -> eframe::Result {
@@ -28,6 +36,18 @@ fn main() -> eframe::Result {
         def.is_dir().then_some(def)
     });
     let config_path = resolve_config_path(args.config.as_deref(), library_root.as_deref());
+
+    if let Some(oracle_cfg) = args.import_oracle.as_deref()
+        && let Ok(mut store) = BotStore::load_or_init(&config_path)
+    {
+        if store.import_from_oracle_config(oracle_cfg).is_ok() {
+            let _ = store.save_atomic(&config_path);
+        }
+    }
+
+    if args.headless {
+        return Ok(());
+    }
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
