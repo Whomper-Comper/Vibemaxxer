@@ -5,18 +5,22 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$RepoRoot   = Split-Path -Parent $PSScriptRoot
-$GeminiRoot = Join-Path $env:USERPROFILE ".gemini"
-$ConfigRoot = Join-Path $GeminiRoot "config"
-$SkillsDest = Join-Path $ConfigRoot "skills"
-$HooksDest  = Join-Path $ConfigRoot "hooks"
-$BackupDir  = Join-Path $GeminiRoot (".backups\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+$RepoRoot     = Split-Path -Parent $PSScriptRoot
+$MonorepoRoot = Split-Path -Parent $RepoRoot
+$GeminiRoot   = Join-Path $env:USERPROFILE ".gemini"
+$ConfigRoot   = Join-Path $GeminiRoot "config"
+$SkillsDest   = Join-Path $ConfigRoot "skills"
+$HooksDest    = Join-Path $ConfigRoot "hooks"
+$ActionsDest  = Join-Path $ConfigRoot "actions"
+$BackupDir    = Join-Path $GeminiRoot (".backups\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 
 $SourceRules = Join-Path $RepoRoot "rules\AGENTS.md"
 $SourceSkills = Join-Path $RepoRoot "skills"
 $SourceHooksJson = Join-Path $RepoRoot "hooks\hooks.json"
 $SourceHookScript = Join-Path $RepoRoot "hooks\safety-guard.mjs"
 $SourceLongWorkHook = Join-Path $RepoRoot "hooks\long-work-ping.mjs"
+$CandidateMonorepoActions = Join-Path $MonorepoRoot "actions"
+$SourceActions = if (Test-Path $CandidateMonorepoActions) { $CandidateMonorepoActions } else { Join-Path $RepoRoot "actions" }
 
 $TargetRules = Join-Path $GeminiRoot "AGENTS.md"
 $TargetHooksJson = Join-Path $ConfigRoot "hooks.json"
@@ -82,10 +86,11 @@ foreach ($skill in $skillDirs) {
     }
 }
 
-# 3. Sync hooks.json and safety-guard.mjs
+# 3. Sync hooks.json, safety-guard.mjs, and long-work-ping.mjs
 if ($DryRun) {
     Write-Output "[DRY RUN] Would copy $SourceHooksJson -> $TargetHooksJson"
     Write-Output "[DRY RUN] Would copy $SourceHookScript -> $TargetHookScript"
+    Write-Output "[DRY RUN] Would copy $SourceLongWorkHook -> $TargetLongWorkHook"
 } else {
     if (-not (Test-Path $HooksDest)) {
         New-Item -ItemType Directory -Path $HooksDest -Force | Out-Null
@@ -99,6 +104,27 @@ if ($DryRun) {
     Write-Output "Synced hooks  -> $TargetHooksJson"
     Write-Output "Synced guard  -> $TargetHookScript"
     Write-Output "Synced ping   -> $TargetLongWorkHook"
+}
+
+# 4. Sync actions (per managed entry so custom user actions in ~/.gemini/config/actions are preserved)
+if (Test-Path $SourceActions) {
+    $actionEntries = Get-ChildItem -Path $SourceActions
+    foreach ($entry in $actionEntries) {
+        $destActionPath = Join-Path $ActionsDest $entry.Name
+        if ($DryRun) {
+            Write-Output "[DRY RUN] Would sync action '$($entry.Name)' -> $destActionPath"
+        } else {
+            if (-not (Test-Path $ActionsDest)) {
+                New-Item -ItemType Directory -Path $ActionsDest -Force | Out-Null
+            }
+            if (Test-Path $destActionPath) {
+                Backup-IfExists -Path $destActionPath -Label ("actions\" + $entry.Name)
+                Remove-Item -Path $destActionPath -Recurse -Force
+            }
+            Copy-Item -Path $entry.FullName -Destination $destActionPath -Recurse -Force
+            Write-Output "Synced action -> $destActionPath"
+        }
+    }
 }
 
 if (-not $DryRun -and (Test-Path $BackupDir)) {

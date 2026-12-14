@@ -8,10 +8,12 @@ const noBackup = args.has("--no-backup");
 
 const scriptDir = path.dirname(path.resolve(process.argv[1]));
 const repoRoot = path.dirname(scriptDir);
+const monorepoRoot = path.dirname(repoRoot);
 const geminiRoot = path.join(os.homedir(), ".gemini");
 const configRoot = path.join(geminiRoot, "config");
 const skillsDest = path.join(configRoot, "skills");
 const hooksDest = path.join(configRoot, "hooks");
+const actionsDest = path.join(configRoot, "actions");
 
 const now = new Date();
 const pad = (n) => String(n).padStart(2, "0");
@@ -24,6 +26,9 @@ const sourceSkills = path.join(repoRoot, "skills");
 const sourceHooksJson = path.join(repoRoot, "hooks", "hooks.json");
 const sourceHookScript = path.join(repoRoot, "hooks", "safety-guard.mjs");
 const sourceLongWorkHook = path.join(repoRoot, "hooks", "long-work-ping.mjs");
+const sourceActions = fs.existsSync(path.join(monorepoRoot, "actions"))
+  ? path.join(monorepoRoot, "actions")
+  : path.join(repoRoot, "actions");
 
 const targetRules = path.join(geminiRoot, "AGENTS.md");
 const targetHooksJson = path.join(configRoot, "hooks.json");
@@ -95,10 +100,11 @@ for (const skill of skillEntries) {
   }
 }
 
-// 3. Sync hooks.json and safety-guard.mjs
+// 3. Sync hooks.json, safety-guard.mjs, and long-work-ping.mjs
 if (dryRun) {
   console.log(`[DRY RUN] Would copy ${sourceHooksJson} -> ${targetHooksJson}`);
   console.log(`[DRY RUN] Would copy ${sourceHookScript} -> ${targetHookScript}`);
+  console.log(`[DRY RUN] Would copy ${sourceLongWorkHook} -> ${targetLongWorkHook}`);
 } else {
   fs.mkdirSync(hooksDest, { recursive: true });
   backupIfExists(targetHooksJson, "hooks.json");
@@ -110,6 +116,26 @@ if (dryRun) {
   console.log(`Synced hooks  -> ${targetHooksJson}`);
   console.log(`Synced guard  -> ${targetHookScript}`);
   console.log(`Synced ping   -> ${targetLongWorkHook}`);
+}
+
+// 4. Sync actions (per managed entry so user-created custom actions in ~/.gemini/config/actions are preserved)
+if (fs.existsSync(sourceActions)) {
+  const actionEntries = fs.readdirSync(sourceActions, { withFileTypes: true });
+  for (const entry of actionEntries) {
+    const srcPath = path.join(sourceActions, entry.name);
+    const destPath = path.join(actionsDest, entry.name);
+    if (dryRun) {
+      console.log(`[DRY RUN] Would sync action '${entry.name}' -> ${destPath}`);
+    } else {
+      fs.mkdirSync(actionsDest, { recursive: true });
+      if (fs.existsSync(destPath)) {
+        backupIfExists(destPath, path.join("actions", entry.name));
+        fs.rmSync(destPath, { recursive: true, force: true });
+      }
+      copyRecursive(srcPath, destPath);
+      console.log(`Synced action -> ${destPath}`);
+    }
+  }
 }
 
 if (backedUp) {

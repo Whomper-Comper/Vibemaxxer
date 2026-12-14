@@ -17,6 +17,7 @@ Work autonomously within the user's request, verify changes before claiming succ
 | **Discord MCP & Policy** | Only call `discord-antigravity` when launched from Discord (`[Discord Session Context]`) or asked; never edit `access-policy.toml`. |
 | **UI / Visual style** | Sleek, flat, square pure-black dark UI, crisp hairline borders, zero glow (unless asked otherwise). |
 | **Antigravity Library** | Projects live under `%USERPROFILE%\Downloads\Antigravity\<group>\` (except `Vibecode-QOL`). Sync `library.json` whenever projects or run commands change. |
+| **Action playbooks** | Reusable workflows live in `%USERPROFILE%\.gemini\config\actions\` (cleanup, duplicate audit, library unification, project organization). |
 
 ---
 
@@ -230,3 +231,4 @@ All local projects (except `Vibecode-QOL`) are unified under `%USERPROFILE%\Down
   2. If a project needs custom launch profiles, ports, or descriptions, update its entry in `%USERPROFILE%\Downloads\Antigravity\library.json` (or via `antigravity-sync.exe set-profile`) and verify with `antigravity-sync.exe validate`.
 - **Scope guard**: Never move `Vibecode-QOL` into `Downloads\Antigravity`, never register `Vibecode-QOL` in `library.json`, and never store `.env` secrets or tokens in `library.json`.
 - **Schema & conventions**: Activate the global **`antigravity-library`** skill when adding new groups, editing `library.json` directly, or troubleshooting launcher sync.
+- **Full initial organization**: To unify scattered projects into `Downloads\Antigravity` from scratch (or migrate/repair `.venv` and MCP paths), follow `%USERPROFILE%\.gemini\config\actions\unify-antigravity-library.md`.

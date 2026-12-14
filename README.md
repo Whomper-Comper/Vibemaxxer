@@ -12,18 +12,27 @@ Vibemaxxer/
 ├── AGENTS.md                                 # Monorepo rules & verified commands for AI agents
 ├── Agent-Instructions/                       # 1. Global Antigravity rules, skills, hooks & sync
 │   ├── rules/AGENTS.md                       # 16 universal agent rules (synced to ~/.gemini/AGENTS.md)
-│   ├── skills/                               # 7 progressive-disclosure skills (~30 tokens idle each)
+│   ├── skills/                               # 9 progressive-disclosure skills (~30 tokens idle each)
 │   ├── hooks/                                # Zero-token PreToolUse guard + long-work Stop pinger
 │   └── scripts/                              # sync.mjs (ANT) & sync.ps1 (PowerShell)
-├── Discord-Antigravity-MCP/                  # 2. Discord bot, GitHub feed, Web UI/Activity & MCP
+├── actions/                                  # 2. Copy-paste prompts & agent-runnable action playbooks
+│   ├── README.md                             # Action catalog, invocation guide & new-action template
+│   ├── unify-antigravity-library.md          # Full project unification, path/venv/MCP repair & prompts
+│   ├── organize-project.md                   # Single-project layout, docs & Delete-Request cleanup
+│   ├── clean-computer-and-antigravity.md     # Windows/dev caches, surgical Rust target & ~/.gemini cleanup
+│   └── duplicate-and-tidiness-audit.md       # Read-only Czkawka duplicate, empty & .bak audit
+├── Discord-Antigravity-MCP/                  # 3. Discord bot, GitHub feed, Web UI/Activity & MCP
 │   ├── discord-bot/                          # Rust bot (serenity + axum + rusqlite + rust-embed)
 │   ├── mcp/                                  # ANT TypeScript stdio MCP server + per-user installer
 │   ├── Start-Discord-Bot.cmd                 # One-click bot launcher
 │   └── Create-Desktop-Shortcut.cmd           # Creates a Windows Desktop shortcut
-└── utils/                                    # 3. Standalone & unified developer utilities
+└── utils/                                    # 4. Standalone & unified developer utilities
     ├── antigravity-launcher/                 # Pure-Rust native project launcher GUI & sync CLI
     │   ├── src/bin/antigravity-library.rs    # Unified sleek pure-black egui GUI (LIBRARY | BOT PANEL)
     │   └── src/bin/antigravity-sync.rs       # Non-destructive manifest scanner & validator CLI
+    ├── czkawka-lite/                         # Cut-down pure-Rust duplicate file checker (MIT fork)
+    │   ├── src/bin/czkawka-lite.rs           # Sleek pure-black egui duplicate & tidiness GUI
+    │   └── src/bin/czkawka-lite-cli.rs       # Strictly read-only scanner CLI for AI agents
     └── local-bot-control-panel/              # Dual-mode Windows Local + Oracle SSH Discord Bot Panel
         ├── src/lib.rs                        # Embeddable crate (used by antigravity-launcher)
         └── src/bin/local-bot-panel.rs        # Standalone native Windows desktop app
@@ -48,12 +57,14 @@ Source-of-truth configuration deployed into `%USERPROFILE%\.gemini\`. See [Agent
   - Short, plain, token-saving chat replies by default — while keeping implementation plans, docs, handoffs, and `Delete-Request` blocks technically detailed.
   - Hard boundaries on GitHub pushes (local commits allowed, post-push clean worktree removal) and EXE/installer builds (`ant compile`, PyInstaller, Nuitka, etc.).
   - ANT runtime default for JS/TS, Firefox default browser, Rule 15 sleek square pure-black zero-glow UI default, Rule 8 session handoffs with 3-tier cleanup + `Delete-Request`, Rule 14 session-scoped Discord MCP, and Rule 16 project library sync.
-- **7 Progressive-Disclosure Skills (`skills/`)**:
+- **9 Progressive-Disclosure Skills (`skills/`)**:
   - `ant-js` (+ full verified CLI/API reference)
-  - `antigravity-library` (project library manifest & `antigravity-sync` conventions)
+  - `antigravity-library` (project library manifest, `antigravity-sync` conventions, and full initial unification routing)
   - `bug-hunt` (structured local audit playbook for `"optimize and bughunt"`)
+  - `disk-cleanup` (routes Windows/dev/Antigravity cleanup & duplicate/tidiness audits to synced `actions/` playbooks)
   - `docs-sync` (pre-push documentation + post-push clean worktree checklist)
   - `project-bootstrap` (clean repo scaffold for ANT JS/TS or Python)
+  - `project-organizer` (routes single-project layout, docs & `Delete-Request` organization to `actions/organize-project.md`)
   - `session-handoff` (`HANDOFF.md` + safe temp cleanup + explained `Delete-Request`)
   - `windows-exe-release` (explicit-request-only EXE build & SHA-256 smoke-test checklist)
 - **Zero-Token Lifecycle Hooks (`hooks/`)**:
@@ -68,9 +79,22 @@ ant .\scripts\sync.mjs --dry-run
 ant .\scripts\sync.mjs
 ```
 
+Syncs `rules/AGENTS.md`, all `skills/`, `hooks/`, and top-level `actions/` into `%USERPROFILE%\.gemini\`.
+
 ---
 
-## 2. Discord Bot, MCP Server & Activity UI (`Discord-Antigravity-MCP/`)
+## 2. Reusable Agent Actions (`actions/`)
+
+Self-contained copy-paste prompts and step-by-step agent playbooks synced to `%USERPROFILE%\.gemini\config\actions\` and triggered naturally via progressive-disclosure skills. See [actions/README.md](./actions/README.md).
+
+- **`unify-antigravity-library.md`**: Full project discovery, thematic grouping into `%USERPROFILE%\Downloads\Antigravity\<group>\`, atomic moves, `.venv` / `mcp_config.json` / hardcoded path repair, `.libraryignore`, and `library.json` verification.
+- **`organize-project.md`**: Single-project audit and minimal-churn reorganization (`git mv`, `README.md` / `AGENTS.md` / `.gitignore` cleanup, 3-tier `Delete-Request` triage, and regression verification).
+- **`clean-computer-and-antigravity.md`**: Multi-pass Windows/dev cache cleanup, surgical Rust `target/` cleanup (preserving compiled release `.exe`s), safe `%USERPROFILE%\.gemini` media/scratch/backup/worktree cleanup, and optional local AI model cleanup.
+- **`duplicate-and-tidiness-audit.md`**: Strictly read-only duplicate file (BLAKE3), empty folder/file, and stale `.bak` audit with mandatory developer/game false-positive filtering and grouped approval.
+
+---
+
+## 3. Discord Bot, MCP Server & Activity UI (`Discord-Antigravity-MCP/`)
 
 Remote-control your Antigravity projects from Discord with strict policy isolation, delegated guest quotas, GitHub commit alerts, and a `gem_harness`-style embedded dark Web UI / Discord Activity. See [Discord-Antigravity-MCP/README.md](./Discord-Antigravity-MCP/README.md) and [Discord-Antigravity-MCP/mcp/README.md](./Discord-Antigravity-MCP/mcp/README.md).
 
@@ -100,7 +124,7 @@ ant .\install.mjs --profile default --token <YOUR_PROFILE_MCP_TOKEN>
 
 ---
 
-## 3. Utilities (`utils/`)
+## 4. Utilities (`utils/`)
 
 ### `utils/antigravity-launcher/` — Antigravity Library (Standalone or Unified UI)
 
@@ -108,6 +132,13 @@ Pure-Rust native project library launcher and manifest sync CLI for unified Anti
 
 - **`antigravity-library` (GUI)**: Native `egui`/`eframe` desktop app styled with the Rule 15 sleek square pure-black theme (zero glow), unified **`LIBRARY | BOT PANEL`** top-bar switcher (can also be built decoupled via `--no-default-features`), grouped project sidebar, search & filters (`All`, `Running`, `Pinned`, `Archive`), one-click Play/Stop/Restart, Windows Job Object process-tree cleanup, live stdout/stderr console, Firefox URL opening, and ~1s hot-reload of `library.json`.
 - **`antigravity-sync` (CLI)**: Non-destructive folder scanner (`sync`, `sync --prune`, `sync --dry-run`), schema validator (`validate`), project lister (`list --json`), and launch profile editor (`set-profile`).
+
+### `utils/czkawka-lite/` — Czkawka Lite (Cut-Down Duplicate File Checker)
+
+Pure-Rust duplicate file checker adapted from `qarmin/czkawka` 12.0.2 (MIT License) without heavy media/archive/i18n bloat. See [utils/czkawka-lite/README.md](./utils/czkawka-lite/README.md).
+
+- **`czkawka-lite` (GUI)**: Sleek pure-black `egui` app (`DUPLICATES | EMPTY FOLDERS | EMPTY FILES | TEMP / .BAK`), two-stage 4 KiB prehash + BLAKE3 hashing, NTFS hardlink (`file-id`) & junction safety, smart Keep Oldest/Newest/Shortest selection, Keep-One protection, and Recycle Bin deletion by default.
+- **`czkawka-lite-cli` (Read-Only CLI)**: Fast read-only scanner (`scan dup|empty-folders|empty-files|temp --json`) used directly by `actions/duplicate-and-tidiness-audit.md`.
 
 ### `utils/local-bot-control-panel/` — Local Bot Control Panel (Windows Local + Oracle VM SSH)
 
@@ -138,6 +169,13 @@ cargo build --release
 # Launch unified GUI (or open straight into Bot Panel view)
 .\target\release\antigravity-library.exe
 .\target\release\antigravity-library.exe --view bots
+
+# Build & run Czkawka Lite duplicate checker
+cd ..\czkawka-lite
+cargo test
+cargo build --release
+.\target\release\czkawka-lite.exe
+.\target\release\czkawka-lite-cli.exe scan dup --dir "$env:USERPROFILE\Downloads"
 ```
 
 ---
