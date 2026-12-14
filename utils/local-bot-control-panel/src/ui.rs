@@ -22,7 +22,7 @@ use std::sync::{
     mpsc::{self, Receiver},
 };
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WorkspaceTab {
@@ -128,6 +128,8 @@ struct ConfirmActionModal {
 pub struct BotPanelState {
     config_path: PathBuf,
     library_root: Option<PathBuf>,
+    last_config_mtime: Option<SystemTime>,
+    last_mtime_check: Instant,
     pub store: BotStore,
     local_mgr: LocalBotManager,
 
@@ -198,20 +200,30 @@ impl BotPanelState {
         let mut store = BotStore::load_or_init(&config_path).unwrap_or_default();
         let mut save_status = "Loaded configuration".to_string();
 
-        // First-run convenience: if config has no bots yet and library.json exists, auto-import local Discord bots.
+        // First-run convenience: if config has no bots yet, register Discord-Antigravity-MCP and library.json bots.
         if store.bots.is_empty() {
             let root = library_root
                 .clone()
                 .unwrap_or_else(default_antigravity_root);
+            let mut imported = 0usize;
+            if store.ensure_discord_antigravity_mcp(Some(&root)).unwrap_or(false) {
+                imported += 1;
+            }
             let manifest = root.join(LIBRARY_MANIFEST_FILE);
             if manifest.is_file()
                 && let Ok(n) = store.import_from_library_manifest(&manifest, &root)
-                && n > 0
             {
+                imported += n;
+            }
+            if imported > 0 {
                 let _ = store.save_atomic(&config_path);
-                save_status = format!("Auto-imported {n} Discord bot(s) from library.json");
+                save_status = format!("Auto-imported {imported} Discord bot(s)");
             }
         }
+
+        let last_config_mtime = fs::metadata(&config_path)
+            .and_then(|m| m.modified())
+            .ok();
 
         let (bg_tx, bg_rx) = mpsc::channel();
         let initial_path = store
@@ -225,6 +237,8 @@ impl BotPanelState {
         Self {
             config_path,
             library_root,
+            last_config_mtime,
+            last_mtime_check: Instant::now(),
             store,
             local_mgr: LocalBotManager::new(),
             bot_search: String::new(),
@@ -520,11 +534,39 @@ impl BotPanelState {
         if received_any || self.action_busy || self.local_mgr.running_count() > 0 {
             ctx.request_repaint_after(Duration::from_millis(120));
         }
+        self.maybe_hot_reload_config();
+    }
+
+    fn maybe_hot_reload_config(&mut self) {
+        if self.config_dirty || self.action_busy {
+            return;
+        }
+        if self.last_mtime_check.elapsed() < Duration::from_secs(1) {
+            return;
+        }
+        self.last_mtime_check = Instant::now();
+        let Ok(meta) = fs::metadata(&self.config_path) else {
+            return;
+        };
+        let Ok(mtime) = meta.modified() else {
+            return;
+        };
+        if self.last_config_mtime != Some(mtime) {
+            self.last_config_mtime = Some(mtime);
+            if let Ok(loaded) = BotStore::load_or_init(&self.config_path) {
+                self.store = loaded;
+                self.sync_view_to_selected();
+                self.save_status = format!("Reloaded {}", now_hms());
+            }
+        }
     }
 
     fn save_store(&mut self) {
         match self.store.save_atomic(&self.config_path) {
             Ok(()) => {
+                self.last_config_mtime = fs::metadata(&self.config_path)
+                    .and_then(|m| m.modified())
+                    .ok();
                 self.config_dirty = false;
                 self.save_error = false;
                 self.save_status = format!("Saved {}", now_hms());

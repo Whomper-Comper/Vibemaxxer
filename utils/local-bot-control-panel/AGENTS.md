@@ -8,6 +8,6 @@
   - `src/explorer.rs`: Unified local (`std::fs`) and remote (SSH/SCP base64) file explorer + inline editor.
   - `src/ui.rs`: Rule 15 sleek, flat, square pure-black `egui` UI (`BotPanelState::show_embedded` + `StandaloneBotPanelApp`).
 - **Verification**:
-  - `cargo check --all-targets` for fast non-EXE checking.
-  - `cargo test` when test builds are authorized (12 unit tests covering config, local runner, remote scripts, and explorer).
+  - `cargo clippy --all-targets` and `cargo test` (18 tests: 13 inline unit tests + 5 integration/CLI tests covering config migration/validation, library & Oracle imports, runtime detection, Job Object runner, remote scripts/status parsing, file explorer limits/guards, and `--headless` CLI import; allowed under Rule 3).
+  - `cargo build --release` only when EXE builds are explicitly requested (Rule 3).
 - **Privacy & secrets**: Never commit `bot-panel-config.json`, `config.json`, `.env`, SSH keys, personal usernames, or tokens. Keep `config.example.json` sanitized.
