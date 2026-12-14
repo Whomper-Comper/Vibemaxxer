@@ -256,7 +256,7 @@ impl BotStore {
         }
         let raw = fs::read_to_string(path)
             .with_context(|| format!("Failed to read config at {}", path.display()))?;
-        let val: Value = serde_json::from_str(&raw)
+        let val: Value = serde_json::from_str(raw.trim_start_matches('\u{FEFF}'))
             .with_context(|| format!("Failed to parse JSON in {}", path.display()))?;
         Self::from_json_value(val)
     }
