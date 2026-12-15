@@ -11,8 +11,8 @@ description: >-
 Execute autonomously end-to-end without pausing for routine diff approval, while strictly obeying Rule 2 (no GitHub push) and Rule 3 (no EXE builds).
 
 ## 1. Baseline & Scope
-1. Inspect `git status` and recent commits to preserve unrelated user changes.
-2. Run existing non-EXE checks first (tests, typecheck, linter) to capture a clean baseline before editing.
+1. Inspect `git status` and recent commits to preserve unrelated user changes. For fast cold-start triage, use **PARM** (`parm` repo map), **ET** (`et` `.env`/sync/doctor), **PwP** (`pwp` port conflicts), **Dung Beetle** (`dung-beetle` log compaction), and **Meerkat** (`meerkat` multi-repo status).
+2. Run existing verification checks first (tests, clippy/typecheck, linter, or `vibetest run . --changed --json`) to capture a clean baseline before editing. (`cargo test` and `vibetest` are always allowed under Rule 3.)
 
 ## 2. Targeted Audit Passes
 Inspect the active codebase systematically for high-impact defects — avoid speculative rewrites or stylistic churn:
@@ -27,7 +27,7 @@ Inspect the active codebase systematically for high-impact defects — avoid spe
 - Add or update targeted tests for confirmed bugs where practical.
 
 ## 4. Verify & Measure
-- Re-run all non-EXE checks (tests, typecheck, lint, runtime smoke test).
+- Re-run verification checks (`cargo test`, typecheck, lint, or `vibetest run . --mode full --strict --json` for multi-stack repos) and fix regressions.
 - If claiming a performance improvement, measure before/after with real numbers (never guess or fabricate timings).
 - Review `git diff` completely to catch accidental edits, leftover debug prints, or regressions.
 

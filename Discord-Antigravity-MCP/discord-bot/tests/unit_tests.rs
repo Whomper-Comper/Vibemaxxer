@@ -45,6 +45,7 @@ fn sample_state(temp_dir: &TempDir) -> (AppState, String, String) {
                     context_file: "CONTEXT.md".into(),
                     allowed_chats: vec!["chat-1".into(), "chat-2".into()],
                     allow_new_chats: true,
+                    color: None,
                 },
                 ProjectPolicy {
                     id: "proj-secret".into(),
@@ -54,6 +55,7 @@ fn sample_state(temp_dir: &TempDir) -> (AppState, String, String) {
                     context_file: "CONTEXT.md".into(),
                     allowed_chats: vec!["*".into()],
                     allow_new_chats: false,
+                    color: Some("#10b981".into()),
                 },
             ],
             guests: vec![GuestPolicy {

@@ -16,7 +16,7 @@ Default to **plan-first (`/plan`)**: measure read-only and get explicit approval
 ## Action Playbooks to Load
 
 - **Computer, Dev Caches & Antigravity (`~/.gemini`) Cleanup**:
-  Read and follow `%USERPROFILE%\.gemini\config\actions\clean-computer-and-antigravity.md` (fallback: `Vibecode-QOL\actions\clean-computer-and-antigravity.md`).
+  Read and follow `%USERPROFILE%\.gemini\config\actions\clean-computer-and-antigravity.md` (fallback: `Vibecode-QOL\actions\clean-computer-and-antigravity.md`). For fast junction-safe measurements and surgical cleanup, prefer **A SOCK** (`Vibecode-QOL\utils\a-sock`: `a-sock audit --json` / `a-sock clean --tier1 --dry-run --json`).
 - **Read-Only Duplicate, Empty Folder/File & `.bak` Tidiness Audit**:
   Read and follow `%USERPROFILE%\.gemini\config\actions\duplicate-and-tidiness-audit.md` (fallback: `Vibecode-QOL\actions\duplicate-and-tidiness-audit.md`).
 

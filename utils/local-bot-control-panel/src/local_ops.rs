@@ -424,6 +424,23 @@ pub fn resolve_local_start_command(bot: &BotProfile, dir: &Path) -> Result<(Stri
         }
         LocalRuntime::RustCargo => Ok(("cargo".to_string(), vec!["run".into(), "--release".into()])),
         LocalRuntime::Auto | LocalRuntime::Custom => {
+            if dir.join("Start-Discord-Bot.cmd").is_file() {
+                return Ok((
+                    "cmd.exe".to_string(),
+                    vec!["/c".into(), "Start-Discord-Bot.cmd".into()],
+                ));
+            }
+            if dir.join("discord-bot").join("Cargo.toml").is_file() {
+                return Ok((
+                    "cargo".to_string(),
+                    vec![
+                        "run".into(),
+                        "--release".into(),
+                        "--manifest-path".into(),
+                        "discord-bot/Cargo.toml".into(),
+                    ],
+                ));
+            }
             if dir.join("start.ps1").is_file() {
                 return Ok((
                     "powershell.exe".to_string(),

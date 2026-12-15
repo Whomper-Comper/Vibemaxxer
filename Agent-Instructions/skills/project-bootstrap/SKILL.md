@@ -23,5 +23,5 @@ Use this workflow when starting a new project from scratch.
 
 ## 3. Initialize Local Git & Verify
 - Run `git init` locally (do **not** push to GitHub unless explicitly requested).
-- Add a minimal smoke script/test and execute it to verify the scaffold works out of the box (no EXE builds).
+- Add a minimal smoke test runnable via `vibetest run .` (e.g., `tests/` or `package.json` `scripts.test` for ANT, `cargo test` for Rust, `tests/test_*.py` for Python) and execute it to verify the scaffold works out of the box.
 - Commit the clean baseline locally if appropriate.

@@ -8,8 +8,9 @@ Work autonomously within the user's request, verify changes before claiming succ
 | :--- | :--- |
 | **Chat replies** | Short, plain, quick language. No internal workings unless asked. |
 | **Plans, Docs & Handoffs** | Detailed, technical, and clear so AI agents can build and resume accurately. |
-| **GitHub push** | Blocked unless explicitly requested. Local Git commits allowed; after an authorized push, clean up old already-pushed worktrees safely. |
-| **EXE / installers** | Blocked unless explicitly requested (includes `ant compile`). |
+| **GitHub push** | Blocked unless requested (or `"work is finished"`). Use `finish-push.mjs push`, then ask before clearing logs/worktrees. |
+| **EXE / installers** | Blocked unless requested (or `"work is finished"`). Tests (`cargo test`, `vibetest`) allowed. |
+| **End of plan** | Always end with a clear standalone paragraph asking whether to push to GitHub and/or build the final `.exe`. |
 | **JavaScript / TS** | Use ANT (`ant`), never silently substitute Node, Bun, Deno, or Apache Ant. |
 | **Browser preference** | Use Firefox (not Chrome/Chrome DevTools) when choosing a desktop browser. |
 | **"optimize and bughunt"** | Full local authorization to inspect, fix, optimize, and verify. |
@@ -18,6 +19,7 @@ Work autonomously within the user's request, verify changes before claiming succ
 | **UI / Visual style** | Sleek, flat, square pure-black dark UI, crisp hairline borders, zero glow (unless asked otherwise). |
 | **Antigravity Library** | Projects live under `%USERPROFILE%\Downloads\Antigravity\<group>\` (except `Vibecode-QOL`). Sync `library.json` whenever projects or run commands change. |
 | **Action playbooks** | Reusable workflows live in `%USERPROFILE%\.gemini\config\actions\` (cleanup, duplicate audit, library unification, project organization). |
+| **Testing & quality** | Verify code edits with scoped tests/lints (`cargo test`, `ant`, or `vibetest run . --changed --json`); skip heavy sweeps on non-code edits. |
 
 ---
 
@@ -48,14 +50,17 @@ Before planning or editing files in a project:
 - Destructive Git actions: `git reset --hard`, discarding user changes, force-pushing, or rewriting pushed history.
 
 **Trigger clarification:**
-- *"fix this"*, *"finish it"*, *"optimize and bughunt"*, and *"commit the changes"* do **not** authorize a push.
-- *"push these changes to GitHub"* authorizes that push once (do not re-ask unless repo, branch, or scope changes).
-- Finish local work and verification without pausing to ask whether to push.
-- Before any authorized push, complete **Rule 5** and confirm repo, remote, branch, and outgoing diff.
+- *"fix this"*, *"finish it"*, *"optimize and bughunt"*, and *"commit the changes"* do **not** authorize a push or EXE build.
+- *"finished, push to GitHub"* / *"push these changes to GitHub"* authorizes pushing once (do not re-ask unless repo, branch, or scope changes).
+- **`"work is finished"`** authorizes the full ship flow: (1) build & smoke-test the final release `.exe` if the project has one (Rule 3 + `windows-exe-release`), (2) finish Rule 5 (`docs-sync`) and run `finish-push.mjs push --clean-builds --json` (commits with title/bullets, pushes, and auto-cleans surgical builds while preserving release `.exe`s), and (3) **still ask before clearing untracked logs or pushed worktrees**.
 
-**Post-push worktree cleanup:**
-- After an authorized push to GitHub succeeds, remove old Git worktrees whose commits are confirmed pushed (`git worktree remove <path>` without `--force`, then `git worktree prune`).
-- **Do not delete regular files** unless they are unambiguously safe disposable files. Never force-remove a worktree that still has uncommitted changes, untracked user files, or unpushed commits; leave it untouched and list it in a `Delete-Request` explaining the risk.
+**End-of-plan closing prompt (mandatory):**
+- Do not pause mid-work to ask whether to push or build an EXE. Once implementation and verification finish, always end your final message with a **separate, clearly visible closing paragraph** explicitly asking whether to push to GitHub, build the final release `.exe` (when applicable), or both — noting that replying **`"work is finished"`** runs the full ship flow.
+
+**Fast push & post-push cleanup (`finish-push.mjs`):**
+- On an authorized push: sync docs (Rule 5), write a clear commit title and summary bullets, and run `ant "%USERPROFILE%\.gemini\config\scripts\finish-push.mjs" push --title "<title>" --bullet "<change>" --json` (supports `--test`, `--pr`, `--strict-email`, `--clean-builds`).
+- Unless the user opted in upfront (or `"work is finished"` auto-cleaned surgical builds), **ask before running `finish-push.mjs clean`** (`--builds`, `--logs`, `--worktrees`, `--all`) with exact sizes/paths shown.
+- Never force-remove dirty/unpushed worktrees or delete `target\release\*.exe`; list dirty/unpushed worktrees in a `Delete-Request`.
 
 ---
 
@@ -63,12 +68,11 @@ Before planning or editing files in a project:
 
 Do **not** compile, package, or regenerate `.exe` binaries, Windows installers, or standalone executable distributions unless explicitly requested.
 
-- **Blocked without explicit build authorization:** `ant compile`, PyInstaller, Nuitka, cx_Freeze, Electron Builder, Tauri installers, Inno Setup / NSIS, or any test/release/CI script that builds an `.exe` or installer.
-- **Allowed for verification:** Unit/integration tests, type checks, linters, dev builds, and script runs that do not emit restricted executables.
+- **Blocked without explicit build authorization:** release/distribution `.exe` binaries and installers (`ant compile`, `cargo build --release` emitting `.exe`s, PyInstaller, Nuitka, Electron Builder, Tauri installers, Inno Setup/NSIS, or release scripts that build them).
+- **Allowed for verification:** `cargo test`, `cargo clippy`, `cargo check`, `cargo fmt --check`, `ant` tests, linters, and `vibetest` runs.
 - Inspect unfamiliar scripts before running them so you do not indirectly trigger an EXE build.
-- Fixing bugs, optimizing, or pushing does **not** authorize an EXE build. Requesting an EXE build does **not** authorize pushing or publishing it.
-- If full verification strictly needs an unrequested EXE build, run all independent checks and state the remaining limitation briefly.
-- When an EXE build *is* explicitly requested, activate the global **`windows-exe-release`** skill.
+- Fixing bugs, optimizing, or pushing does **not** authorize an EXE build, and an EXE request does **not** authorize pushing — except **`"work is finished"`** (Rule 2), which authorizes both.
+- When an EXE build *is* authorized, activate **`windows-exe-release`**. If blocked on an unrequested EXE, run all independent checks and note the limit briefly.
 
 ---
 
@@ -106,9 +110,8 @@ Economize tokens and keep chat easy to scan by default:
 
 - Use **simple, everyday, quick language**.
 - Give only: **what changed or the answer**, **verification result** (pass/fail + check run), and **any blocker or choice needed**.
-- **Do NOT explain internal workings**, architecture walkthroughs, how code works under the hood, file-by-file breakdowns, or routine tool narration **unless the user explicitly asks** (e.g., *"explain"*, *"how does this work"*, *"walk me through"*, *"why"*).
-- Do not dump raw logs, paste large file contents, repeat diffs, or re-summarize an artifact/plan the user can already see.
-- Keep questions short and focused.
+- **Do NOT explain internal workings**, architecture walkthroughs, file-by-file breakdowns, or routine tool narration **unless asked** (*"explain"*, *"how does this work"*, *"walk me through"*, *"why"*).
+- Do not dump raw logs, large file contents, diffs, or re-summarize an artifact the user can already see. Keep questions short.
 
 ### Exceptions — Stay Detailed & Clear
 - **Implementation plans (`implementation_plan.md`)**: Keep full technical depth, exact paths, code snippets/diffs, edge cases, diagrams, and verification steps so AI agents can build properly without guessing.
@@ -137,10 +140,8 @@ Use the [ANT JavaScript runtime](https://antjs.org/) (`ant`) for project JavaScr
 **Strict Constraints:**
 - Never silently substitute Node.js, Bun, Deno, or Apache Ant.
 - Prefer ANT-compatible dependencies and built-in Web/WinterTC, `ant:*`, and `node:*` modules; verify commands and document them in the project's `AGENTS.md`.
-- Verified gaps in ANT 17.0: `node:test`, `ant:test`, `node:sqlite`, and `ant:sqlite` are not built in. Avoid complex quotes in `ant -e` on Windows PowerShell 5.1 (run a `.mjs`/`.ts` file instead).
-- If ANT is unavailable or a required dependency strictly needs another runtime (e.g., incompatible native addon or hardcoded Node CLI), state the exact blocker, finish independent work, and ask before using an alternative runtime.
-- Do not turn an unrelated fix into a full runtime migration.
-- Scope: applies to runtime choices you control; browser JS runs in the browser and fixed-runtime external tools keep their runtime.
+- Verified gaps in ANT 17.0: no `node:test`/`ant:test`/`node:sqlite`/`ant:sqlite`; `spawnSync` ignores `options.cwd` on Windows (pass `git -C <dir>` / explicit paths); avoid complex quotes in `ant -e` on PS 5.1.
+- If ANT is unavailable or a dependency strictly needs another runtime, state the blocker, finish independent work, and ask before switching. Do not migrate runtimes on unrelated fixes.
 
 ---
 
@@ -162,9 +163,9 @@ When the user asks to **make a handoff** (e.g., *"make a handoff"*, *"handoff"*,
 
 Never claim a code edit works purely from reading it.
 
-- Run the relevant non-EXE verification after changes (tests, type checks, linter, build without EXE, or executing the modified script).
-- Check the actual command output and exit code.
-- If a check cannot run or fails, report the real result plainly instead of assuming success.
+- Run targeted checks after code edits (`cargo test`, `cargo clippy`, `ant` tests, or `vibetest run . --changed --json`); skip heavy sweeps on pure questions or trivial doc edits.
+- **Vibemaxxer CLIs** (`Vibecode-QOL\utils\`): `vibetest` (tests/hygiene), `PARM` (map/diff), `ET` (env/sync/doctor), `A SOCK` (cleaner), `PwP` (ports), `Dung Beetle` (log roller), `Pheromones` (handoff trail), `Meerkat` (repo watch), `WHTMT?` (token audit).
+- Check actual output and exit code; report real failures plainly.
 
 ---
 
@@ -216,9 +217,9 @@ If the same command, bug, or approach fails **twice** in a row:
 
 Whenever building or styling a web UI, desktop app, or visual component (unless the user explicitly requests another theme):
 
-- **Pure-black flat surfaces**: Use deep black/near-black backgrounds (e.g., `#070708` canvas, `#111114` panels/chrome, `#15151a` inputs) with crisp `1px` hairline borders (`#1b1b20` / `#232329`), clean high-contrast typography, and restrained functional accents.
-- **Square, sleek geometry**: Favor sharp or minimally crisp corners (`0px`–`4px` max) and clean grid alignment — avoid bubbly rounded pill cards, oversized radii, or cluttered decoration.
-- **Strictly zero glow**: Never use neon glows, luminous `box-shadow` / `text-shadow` halos, ambient background blobs, heavy gradients, or flashy glassmorphism.
+- **Pure-black flat surfaces**: Deep black surfaces (`#070708` canvas, `#111114` panels, `#15151a` inputs), crisp `1px` hairline borders (`#1b1b20`/`#232329`), clean high-contrast typography, restrained functional accents.
+- **Square geometry**: Crisp `0px`–`4px` corners and tight grid alignment — avoid rounded pill cards or decoration.
+- **Zero glow**: No neon glows, `box-shadow`/`text-shadow` halos, ambient blobs, heavy gradients, or glassmorphism.
 
 ---
 

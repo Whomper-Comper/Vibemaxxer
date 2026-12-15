@@ -386,7 +386,7 @@ fn detect_project(group_id: &str, folder_name: &str, dir: &Path) -> AppEntry {
         if let Some(scripts) = val.get("scripts").and_then(|v| v.as_object()) {
             for candidate in ["dev", "start", "start:client"] {
                 if scripts.contains_key(candidate) {
-                    let args = if runner_cmd == "ant" || runner_cmd == "pnpm" {
+                    let args = if runner_cmd == "ant" || runner_cmd == "pnpm.cmd" {
                         vec![candidate.to_string()]
                     } else {
                         vec!["run".to_string(), candidate.to_string()]

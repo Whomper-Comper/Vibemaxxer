@@ -45,7 +45,7 @@ pub fn build_projects_picker(
             "**Selected:** `{}` (`{}`)\n**Path:** `{}`\n{}{}",
             chosen.name, chosen.id, chosen.path, ctx_preview, pending_note
         ))
-        .color(0x2f71e3);
+        .color(chosen.embed_color());
 
     let options: Vec<CreateSelectMenuOption> = projects
         .iter()
@@ -123,7 +123,7 @@ pub async fn build_chats_picker(
         let embed = CreateEmbed::new()
             .title(format!("Chats — {}", project.name))
             .description("No active or tracked Antigravity chats found for this project yet. Click **Start New Chat** to launch one with its context file.")
-            .color(0x2f71e3);
+            .color(project.embed_color());
         let btns = CreateActionRow::Buttons(vec![
             CreateButton::new(format!("ag_start_new:{}", project.id))
                 .label("Start New Chat")
@@ -153,7 +153,7 @@ pub async fn build_chats_picker(
                 &chosen.summary
             }
         ))
-        .color(0x2f71e3);
+        .color(project.embed_color());
 
     let options: Vec<CreateSelectMenuOption> = chats
         .iter()

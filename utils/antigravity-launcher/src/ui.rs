@@ -1575,3 +1575,17 @@ fn split_args(line: &str) -> Vec<String> {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::split_args;
+
+    #[test]
+    fn split_args_handles_quotes_and_spacing() {
+        assert_eq!(
+            split_args(r#"--dir "C:\My Projects\App" --port 3000   --watch"#),
+            vec!["--dir", r"C:\My Projects\App", "--port", "3000", "--watch"]
+        );
+        assert!(split_args("   ").is_empty());
+    }
+}

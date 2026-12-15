@@ -11,6 +11,7 @@ $GeminiRoot   = Join-Path $env:USERPROFILE ".gemini"
 $ConfigRoot   = Join-Path $GeminiRoot "config"
 $SkillsDest   = Join-Path $ConfigRoot "skills"
 $HooksDest    = Join-Path $ConfigRoot "hooks"
+$ScriptsDest  = Join-Path $ConfigRoot "scripts"
 $ActionsDest  = Join-Path $ConfigRoot "actions"
 $BackupDir    = Join-Path $GeminiRoot (".backups\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 
@@ -19,6 +20,7 @@ $SourceSkills = Join-Path $RepoRoot "skills"
 $SourceHooksJson = Join-Path $RepoRoot "hooks\hooks.json"
 $SourceHookScript = Join-Path $RepoRoot "hooks\safety-guard.mjs"
 $SourceLongWorkHook = Join-Path $RepoRoot "hooks\long-work-ping.mjs"
+$SourceFinishPush = Join-Path $RepoRoot "scripts\finish-push.mjs"
 $CandidateMonorepoActions = Join-Path $MonorepoRoot "actions"
 $SourceActions = if (Test-Path $CandidateMonorepoActions) { $CandidateMonorepoActions } else { Join-Path $RepoRoot "actions" }
 
@@ -26,6 +28,7 @@ $TargetRules = Join-Path $GeminiRoot "AGENTS.md"
 $TargetHooksJson = Join-Path $ConfigRoot "hooks.json"
 $TargetHookScript = Join-Path $HooksDest "safety-guard.mjs"
 $TargetLongWorkHook = Join-Path $HooksDest "long-work-ping.mjs"
+$TargetFinishPush = Join-Path $ScriptsDest "finish-push.mjs"
 
 function Backup-IfExists {
     param([string]$Path, [string]$Label)
@@ -42,7 +45,7 @@ function Backup-IfExists {
 }
 
 # Validate source files exist
-foreach ($req in @($SourceRules, $SourceSkills, $SourceHooksJson, $SourceHookScript, $SourceLongWorkHook)) {
+foreach ($req in @($SourceRules, $SourceSkills, $SourceHooksJson, $SourceHookScript, $SourceLongWorkHook, $SourceFinishPush)) {
     if (-not (Test-Path $req)) {
         throw "Missing required source path: $req"
     }
@@ -106,7 +109,19 @@ if ($DryRun) {
     Write-Output "Synced ping   -> $TargetLongWorkHook"
 }
 
-# 4. Sync actions (per managed entry so custom user actions in ~/.gemini/config/actions are preserved)
+# 4. Sync global workflow scripts (finish-push.mjs)
+if ($DryRun) {
+    Write-Output "[DRY RUN] Would copy $SourceFinishPush -> $TargetFinishPush"
+} else {
+    if (-not (Test-Path $ScriptsDest)) {
+        New-Item -ItemType Directory -Path $ScriptsDest -Force | Out-Null
+    }
+    Backup-IfExists -Path $TargetFinishPush -Label "scripts\finish-push.mjs"
+    Copy-Item -Path $SourceFinishPush -Destination $TargetFinishPush -Force
+    Write-Output "Synced script -> $TargetFinishPush"
+}
+
+# 5. Sync actions (per managed entry so custom user actions in ~/.gemini/config/actions are preserved)
 if (Test-Path $SourceActions) {
     $actionEntries = Get-ChildItem -Path $SourceActions
     foreach ($entry in $actionEntries) {

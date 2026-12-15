@@ -13,6 +13,7 @@ const geminiRoot = path.join(os.homedir(), ".gemini");
 const configRoot = path.join(geminiRoot, "config");
 const skillsDest = path.join(configRoot, "skills");
 const hooksDest = path.join(configRoot, "hooks");
+const scriptsDest = path.join(configRoot, "scripts");
 const actionsDest = path.join(configRoot, "actions");
 
 const now = new Date();
@@ -26,6 +27,7 @@ const sourceSkills = path.join(repoRoot, "skills");
 const sourceHooksJson = path.join(repoRoot, "hooks", "hooks.json");
 const sourceHookScript = path.join(repoRoot, "hooks", "safety-guard.mjs");
 const sourceLongWorkHook = path.join(repoRoot, "hooks", "long-work-ping.mjs");
+const sourceFinishPush = path.join(repoRoot, "scripts", "finish-push.mjs");
 const sourceActions = fs.existsSync(path.join(monorepoRoot, "actions"))
   ? path.join(monorepoRoot, "actions")
   : path.join(repoRoot, "actions");
@@ -34,6 +36,7 @@ const targetRules = path.join(geminiRoot, "AGENTS.md");
 const targetHooksJson = path.join(configRoot, "hooks.json");
 const targetHookScript = path.join(hooksDest, "safety-guard.mjs");
 const targetLongWorkHook = path.join(hooksDest, "long-work-ping.mjs");
+const targetFinishPush = path.join(scriptsDest, "finish-push.mjs");
 
 function copyRecursive(src, dest) {
   const stat = fs.statSync(src);
@@ -55,7 +58,7 @@ function backupIfExists(targetPath, label) {
   backedUp = true;
 }
 
-for (const req of [sourceRules, sourceSkills, sourceHooksJson, sourceHookScript, sourceLongWorkHook]) {
+for (const req of [sourceRules, sourceSkills, sourceHooksJson, sourceHookScript, sourceLongWorkHook, sourceFinishPush]) {
   if (!fs.existsSync(req)) {
     console.error(`Missing required source path: ${req}`);
     process.exit(1);
@@ -118,7 +121,17 @@ if (dryRun) {
   console.log(`Synced ping   -> ${targetLongWorkHook}`);
 }
 
-// 4. Sync actions (per managed entry so user-created custom actions in ~/.gemini/config/actions are preserved)
+// 4. Sync global workflow scripts (finish-push.mjs)
+if (dryRun) {
+  console.log(`[DRY RUN] Would copy ${sourceFinishPush} -> ${targetFinishPush}`);
+} else {
+  fs.mkdirSync(scriptsDest, { recursive: true });
+  backupIfExists(targetFinishPush, path.join("scripts", "finish-push.mjs"));
+  fs.copyFileSync(sourceFinishPush, targetFinishPush);
+  console.log(`Synced script -> ${targetFinishPush}`);
+}
+
+// 5. Sync actions (per managed entry so user-created custom actions in ~/.gemini/config/actions are preserved)
 if (fs.existsSync(sourceActions)) {
   const actionEntries = fs.readdirSync(sourceActions, { withFileTypes: true });
   for (const entry of actionEntries) {

@@ -158,7 +158,8 @@ async fn bridge_context(State(state): State<AppState>, headers: HeaderMap) -> Re
                 "name": p.name,
                 "path": p.path,
                 "context_file": p.context_file,
-                "allow_new_chats": p.allow_new_chats
+                "allow_new_chats": p.allow_new_chats,
+                "color": p.css_color()
             })
         })
         .collect();
@@ -906,6 +907,7 @@ async fn ui_get_state(State(state): State<AppState>, headers: HeaderMap) -> Resp
                 "path": p.path,
                 "context_file": p.context_file,
                 "allow_new_chats": p.allow_new_chats,
+                "color": p.css_color(),
                 "context_preview": ctx_excerpt
             })
         })

@@ -51,6 +51,7 @@ antigravity_project_id = ""         # Auto-resolved from ~/.gemini/config/projec
 context_file = "Agent-Instructions/README.md"
 allowed_chats = ["*"]               # ["*"] or list of specific allowed conversation IDs
 allow_new_chats = true
+# color = "#2f71e3"                 # Optional hex embed/sidebar color (#RRGGBB)
 
 # Optional guest ceilings configured in policy (owner can also grant/revoke dynamically via /grant)
 # [[profiles.default.guests]]

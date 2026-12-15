@@ -186,6 +186,9 @@ function renderSidebar() {
   for (const p of state.projects) {
     const li = document.createElement("li");
     li.className = `session-item ${p.id === state.selectedProjectId ? "active" : ""}`;
+    if (p.color) {
+      li.style.borderLeft = `3px solid ${p.color}`;
+    }
     const name = document.createElement("span");
     name.className = "truncate";
     name.textContent = p.name || p.id;

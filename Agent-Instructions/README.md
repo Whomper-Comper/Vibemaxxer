@@ -10,7 +10,7 @@ Agent-Instructions/
 ├── AGENTS.md                        # Repo-specific maintenance rules
 ├── rules/
 │   └── AGENTS.md                    # Source for %USERPROFILE%\.gemini\AGENTS.md (16 rules)
-├── skills/                          # Source for %USERPROFILE%\.gemini\config\skills\ (9 skills)
+├── skills/                          # Source for %USERPROFILE%\.gemini\config\skills\ (10 skills)
 │   ├── ant-js/                      # ANT JS/TS runtime CLI, APIs, Windows gotchas
 │   ├── antigravity-library/         # Project library sync & full workspace unification routing
 │   ├── bug-hunt/                    # Structured audit playbook for "optimize and bughunt"
@@ -19,13 +19,19 @@ Agent-Instructions/
 │   ├── project-bootstrap/           # Clean new repo scaffold (ANT JS/TS or Python)
 │   ├── project-organizer/           # Routes single-project organization & clutter triage
 │   ├── session-handoff/             # HANDOFF.md + safe cleanup + Delete-Request workflow
+│   ├── universal-test/              # Token-efficient multi-stack testing & hygiene (vibetest)
 │   └── windows-exe-release/         # Explicit EXE build & smoke-test checklist
 ├── hooks/                           # Source for %USERPROFILE%\.gemini\config\hooks.json & hooks/
 │   ├── hooks.json                   # PreToolUse safety gate + PreInvocation/Stop ping config
 │   ├── safety-guard.mjs             # Fast ANT command & file guard (0 prompt tokens)
 │   └── long-work-ping.mjs           # Automatic Discord ping after long work (0 prompt tokens)
+├── tests/
+│   ├── hooks_test.mjs               # Automated ANT test suite for safety & ping hooks
+│   ├── finish_push_test.mjs         # Automated ANT test suite for finish-push.mjs (isolated temp repos)
+│   └── installer_test.mjs           # Automated ANT test suite for ../scripts/install-tools.mjs
 └── scripts/
-    ├── sync.mjs                     # Primary ANT sync script (also syncs ../actions/ -> config/actions/)
+    ├── finish-push.mjs              # Global GitHub finish-push + cleanup script (synced to config/scripts/)
+    ├── sync.mjs                     # Primary ANT sync script (also syncs ../actions/ & finish-push.mjs)
     └── sync.ps1                     # PowerShell equivalent (run with -ExecutionPolicy Bypass)
 ```
 
@@ -51,7 +57,8 @@ Open a **new Antigravity chat** after syncing so the updated global rules, skill
 - **Hard safety gates (Rules 2, 3, 14 + `safety-guard.mjs`)**:
   - Runs via `%USERPROFILE%\.ant\bin\ant.exe` (~20ms overhead, 0 prompt tokens) on `run_command`, `write_file`, and `edit_file`.
   - **Hard-denies** agent edits to `access-policy.toml` or `discord-bot/.env`.
-  - Forces confirmation (`force_ask`) on `git push`, destructive Git operations (`reset --hard`, `clean -f`, `worktree remove --force`), and EXE/installer build tools (`ant compile`, `pyinstaller`, `nuitka`, `electron-builder`, `iscc`, `makensis`, `tauri build`).
+  - Forces confirmation (`force_ask`) on `git push`, `finish-push.mjs push` / `finish-push push` (non-dry-run), `install-tools.mjs --build`, destructive Git operations (`reset --hard`, `clean -f`, `worktree remove --force`), and EXE/installer build tools (`ant compile`, `pyinstaller`, `nuitka`, `electron-builder`, `iscc`, `makensis`, `tauri build`).
+- **Fast GitHub push & cleanup workflow (`scripts/finish-push.mjs`, synced to `config/scripts/`)**: Runs secret/policy blocklist, personal-email guard (`--strict-email`), prebuilt `vibetest` hygiene & optional `--test`, stages, commits with the agent-written title/bullets, pushes without `--force`, supports optional `--pr` on feature branches, and audits surgical build artifacts (preserving `target/release/*.exe`), untracked logs, and verified-pushed worktrees. Finishing a plan always ends with a clear closing prompt; replying **`"work is finished"`** builds the final `.exe` (if applicable), runs `finish-push.mjs push --clean-builds`, and still asks before clearing logs/worktrees.
 - **Automatic long-work Discord pings (`long-work-ping.mjs`)**: Tracks turn start on `PreInvocation` and notifies the local Discord bridge on `Stop` if elapsed time exceeds the configured threshold (default `120s`), failing silently if the bot is offline.
 - **Progressive-disclosure skills & `actions/`**: Full ANT docs, library conventions, and workflow playbooks live in `skills/` and top-level [`../actions/`](../actions/) (synced per entry to `%USERPROFILE%\.gemini\config\actions\`, preserving custom user action files), costing only ~30 tokens idle per skill and loading only when triggered.
 - **Session handoff + `Delete-Request` (Rule 8)**: Asking for a handoff creates `HANDOFF.md`, removes only 100% disposable temp files, and outputs an explained `Delete-Request` list for anything uncertain before touching it.

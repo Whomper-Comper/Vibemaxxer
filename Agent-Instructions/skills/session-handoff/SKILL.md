@@ -15,7 +15,7 @@ Follow this exact procedure whenever the user asks for a handoff.
 ## Step 1: Gather Ground Truth
 
 Before writing or deleting anything, inspect the workspace state:
-1. Run `git status --short` (if it is a Git repo) and list recent/untracked/temp files in the workspace.
+1. Run **Pheromones** (`Vibecode-QOL\utils\pheromones`: `pheromones trail .`) or `git status --short` + **PARM** (`parm map . --md`) to inspect Git state, open `TODO`/`FIXME`s, active ports, and Tier A / Tier B untracked candidates in one command.
 2. Note any running background processes or dev servers you started during this session and stop temporary ones that are no longer needed.
 3. Identify what was finished, what failed or remains open, and what files were touched.
 

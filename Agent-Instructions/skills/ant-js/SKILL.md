@@ -45,7 +45,8 @@ Use this skill whenever working with JavaScript or TypeScript under the ANT runt
 1. **No `node:test` or `node:sqlite`**: Neither `node:test`/`ant:test` nor `node:sqlite`/`ant:sqlite` is built into ANT `17.0`. For lightweight unit tests, use `node:assert/strict` in a test runner script (`ant tests/run.ts`) or an ANT-compatible test runner.
 2. **PowerShell 5.1 `-e` quoting**: Windows PowerShell 5.1 strips/mangles quotes inside multiline `ant -e "..."` strings. Write a `.mjs` or `.ts` file and execute `ant path/to/file.mjs` instead of complex inline `-e` snippets.
 3. **Never import `ant:internal/pkg`**: Importing `ant:internal/pkg` triggers the CLI package manager immediately.
-4. **Rule 3 EXE gate**: Never run `ant compile` during normal development, tests, or verification.
+4. **`spawnSync` ignores `options.cwd` on Windows**: Always pass explicit target paths to child CLIs (e.g., `git -C <dir> ...`, `--repo <dir>`) instead of relying on `spawnSync(..., { cwd })`.
+5. **Rule 3 EXE gate**: Never run `ant compile` during normal development, tests, or verification.
 
 ## 5. Full Reference
 

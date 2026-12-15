@@ -853,7 +853,10 @@ impl BotStore {
                 }
             }
 
-            let runtime = if full_dir.join("ant.lock").is_file() || rt_lc.contains("ant") {
+            // If a wrapper repo (like Discord-Antigravity-MCP) hosts its Rust crate in `discord-bot/`,
+            // point the Bot Panel directly at `discord-bot/` unless an explicit non-default startCmd is set.
+            let mut effective_dir = full_dir.clone();
+            let mut runtime = if full_dir.join("ant.lock").is_file() || rt_lc.contains("ant") {
                 LocalRuntime::Ant
             } else if rt_lc.contains("pnpm") || full_dir.join("pnpm-lock.yaml").is_file() {
                 LocalRuntime::NodePnpm
@@ -861,16 +864,33 @@ impl BotStore {
                 LocalRuntime::NodeNpm
             } else if rt_lc.contains("python") {
                 LocalRuntime::Python
-            } else if rt_lc.contains("rust") {
+            } else if rt_lc.contains("rust") || full_dir.join("Cargo.toml").is_file() {
+                LocalRuntime::RustCargo
+            } else if full_dir.join("discord-bot").join("Cargo.toml").is_file() {
+                effective_dir = full_dir.join("discord-bot");
+                start_cmd.clear();
+                start_args.clear();
                 LocalRuntime::RustCargo
             } else {
                 LocalRuntime::Auto
             };
 
-            let repo = read_git_origin_url(&full_dir).unwrap_or_default();
-            self.add_local(
+            // Avoid importing a non-runnable wrapper with empty start command when it actually has Start-Discord-Bot.cmd
+            if runtime == LocalRuntime::Auto
+                && start_cmd.is_empty()
+                && full_dir.join("Start-Discord-Bot.cmd").is_file()
+            {
+                start_cmd = "cmd.exe".to_string();
+                start_args = "/c Start-Discord-Bot.cmd".to_string();
+                runtime = LocalRuntime::Custom;
+            }
+
+            let repo = read_git_origin_url(&effective_dir)
+                .or_else(|| read_git_origin_url(&full_dir))
+                .unwrap_or_default();
+            let added_id = self.add_local(
                 name,
-                &full_dir.to_string_lossy(),
+                &effective_dir.to_string_lossy(),
                 &repo,
                 runtime,
                 &start_cmd,
@@ -878,24 +898,46 @@ impl BotStore {
                 &cmd_sync_cmd,
                 id,
             )?;
+            if runtime == LocalRuntime::RustCargo
+                && let Some(b) = self.bots.iter_mut().find(|b| b.id == added_id)
+            {
+                b.build_cmd = "cargo build --release".to_string();
+            }
             added += 1;
         }
         Ok(added)
     }
 
-    /// Registers the active Rust `Discord-Antigravity-MCP` bot if located alongside the library root.
+    /// Registers the active Rust `Discord-Antigravity-MCP` bot, preferring the
+    /// Antigravity Library mirror (`<root>\discord\discord-antigravity-mcp\discord-bot`)
+    /// before falling back to `Vibecode-QOL\Discord-Antigravity-MCP\discord-bot`.
     pub fn ensure_discord_antigravity_mcp(&mut self, library_root: Option<&Path>) -> Result<bool> {
         let mut candidates = Vec::new();
-        if let Some(root) = library_root
-            && let Some(parent) = root.parent()
-        {
-            candidates.push(parent.join("Vibecode-QOL").join("Discord-Antigravity-MCP").join("discord-bot"));
+        if let Some(root) = library_root {
+            candidates.push(
+                root.join("discord")
+                    .join("discord-antigravity-mcp")
+                    .join("discord-bot"),
+            );
+            if let Some(parent) = root.parent() {
+                candidates.push(
+                    parent
+                        .join("Vibecode-QOL")
+                        .join("Discord-Antigravity-MCP")
+                        .join("discord-bot"),
+                );
+            }
         }
         if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+            let dl = PathBuf::from(home).join("Downloads");
             candidates.push(
-                PathBuf::from(home)
-                    .join("Downloads")
-                    .join("Vibecode-QOL")
+                dl.join("Antigravity")
+                    .join("discord")
+                    .join("discord-antigravity-mcp")
+                    .join("discord-bot"),
+            );
+            candidates.push(
+                dl.join("Vibecode-QOL")
                     .join("Discord-Antigravity-MCP")
                     .join("discord-bot"),
             );
@@ -909,11 +951,11 @@ impl BotStore {
         };
 
         let norm = normalize_windows_dir_key(&bot_dir.to_string_lossy());
-        if self
-            .bots
-            .iter()
-            .any(|b| !b.local_dir.is_empty() && normalize_windows_dir_key(&b.local_dir) == norm)
-        {
+        if self.bots.iter().any(|b| {
+            (!b.local_dir.is_empty() && normalize_windows_dir_key(&b.local_dir) == norm)
+                || b.library_entry_id == "discord/discord-antigravity-mcp"
+                || b.library_entry_id == "vibemaxxer/discord-antigravity-mcp"
+        }) {
             return Ok(false);
         }
 
@@ -925,6 +967,11 @@ impl BotStore {
                     .and_then(read_git_origin_url)
             })
             .unwrap_or_default();
+        let entry_id = if norm.contains("\\antigravity\\discord\\discord-antigravity-mcp\\") {
+            "discord/discord-antigravity-mcp"
+        } else {
+            "vibemaxxer/discord-antigravity-mcp"
+        };
         let id = self.add_local(
             "Discord-Antigravity-MCP Bot",
             &bot_dir.to_string_lossy(),
@@ -933,7 +980,7 @@ impl BotStore {
             "",
             "",
             "",
-            "vibemaxxer/discord-antigravity-mcp",
+            entry_id,
         )?;
         if let Some(b) = self.bots.iter_mut().find(|b| b.id == id) {
             b.build_cmd = "cargo build --release".to_string();

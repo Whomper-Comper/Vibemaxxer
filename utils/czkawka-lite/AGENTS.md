@@ -9,7 +9,6 @@
   - `src/ui.rs` & `src/theme.rs`: Rule 15 sleek, flat, square pure-black `egui 0.38` GUI (`DuplicateCheckerApp`).
   - `src/bin/czkawka-lite-cli.rs`: Strictly read-only CLI (never add auto-delete flags to the CLI).
 - **Verification**:
-  - `cargo check --all-targets` for fast non-EXE type-checking.
-  - `cargo test` when test builds are authorized (covers small/large duplicates, middle-byte collision rejection, NTFS hardlink deduplication, excludes, safe guard, tidiness scans, and Keep-One guard).
+  - `cargo clippy --all-targets` and `cargo test` (7 tests covering small/large duplicates, 8 KiB boundary & middle-byte mismatch, NTFS hardlinks, wildcards/excludes, safe guard, tidiness scans, permanent delete & Keep-One guard, and `czkawka-lite-cli` read-only CLI end-to-end; allowed under Rule 3).
   - `cargo build --release` only when EXE builds are explicitly requested (Rule 3).
 - **Action integration**: Referenced as the preferred local scanner by `actions/duplicate-and-tidiness-audit.md` (`czkawka-lite-cli.exe scan ... --json`).

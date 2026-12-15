@@ -13,7 +13,7 @@ description: >-
 
 ## 1. Pre-Build Checks
 1. Confirm the exact build tool and entry point (`ant compile`, PyInstaller, Nuitka, Electron Builder, Tauri, Inno Setup, etc.).
-2. Run fast non-EXE checks first (tests, type checks, linter) so broken code is not packaged.
+2. Run verification checks first (`cargo test`, `cargo clippy`, or `vibetest run . --mode full --strict --json`) so broken code is not packaged.
 3. Verify `.gitignore` excludes generated `.exe` / `dist/` / `build/` artifacts unless the repo explicitly tracks them.
 
 ## 2. Build the Executable
@@ -26,4 +26,4 @@ description: >-
 2. Run a safe non-destructive smoke check when supported (e.g., `--version` or `--help`) to confirm the binary launches cleanly without missing DLLs or runtime errors.
 
 ## 4. Boundaries
-- Building an EXE does **not** authorize pushing or publishing releases to GitHub. Report the output path, size, hash, and smoke-test result briefly.
+- Building an EXE does **not** authorize pushing or publishing releases to GitHub — **except** when the user says **`"work is finished"`** (Rule 2), which authorizes building & smoke-testing the final release `.exe` first, then running `docs-sync` + `finish-push.mjs push --clean-builds` (preserving all `target/release/*.exe` files), and asking before clearing logs/worktrees. Report the output path, size, SHA-256 hash, and smoke-test result briefly.

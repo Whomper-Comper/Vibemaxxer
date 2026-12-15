@@ -8,8 +8,8 @@
 
 - **Easy Bot Startup**: `.\Start-Discord-Bot.cmd` (or `.\Create-Desktop-Shortcut.cmd` to generate a Desktop `.lnk` shortcut).
 - **`discord-bot/` (Rust `rustc 1.99.1`, `x86_64-pc-windows-msvc`)**:
-  - Type-check: `cargo check` (inside `discord-bot/`)
-  - Unit & integration tests: `cargo test` (only run when authorized per global Rule 3)
+  - Type-check & lint: `cargo clippy --all-targets` (inside `discord-bot/`)
+  - Unit & integration tests: `cargo test` (allowed for verification under Rule 3)
   - Build: `cargo build` (dev) / `cargo run --release` (when launching the bot)
 - **`mcp/` (ANT TypeScript, `ant 17.0+`)**:
   - Run MCP server: `ant src/server.ts`

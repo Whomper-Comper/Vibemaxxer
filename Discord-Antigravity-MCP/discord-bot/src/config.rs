@@ -75,6 +75,7 @@ pub struct ProjectPolicy {
     pub context_file: String,
     pub allowed_chats: Vec<String>,
     pub allow_new_chats: bool,
+    pub color: Option<String>,
 }
 
 impl Default for ProjectPolicy {
@@ -87,6 +88,7 @@ impl Default for ProjectPolicy {
             context_file: "AGENTS.md".to_string(),
             allowed_chats: vec!["*".to_string()],
             allow_new_chats: true,
+            color: None,
         }
     }
 }
@@ -97,6 +99,34 @@ impl ProjectPolicy {
             .iter()
             .any(|c| c == "*" || c.eq_ignore_ascii_case(chat_id))
     }
+
+    pub fn embed_color(&self) -> u32 {
+        self.color
+            .as_deref()
+            .and_then(parse_hex_color)
+            .unwrap_or(0x2f71e3)
+    }
+
+    pub fn css_color(&self) -> Option<String> {
+        let c = self.embed_color();
+        self.color
+            .as_deref()
+            .and_then(parse_hex_color)
+            .map(|_| format!("#{c:06x}"))
+    }
+}
+
+pub fn parse_hex_color(raw: &str) -> Option<u32> {
+    let trimmed = raw.trim();
+    let hex = trimmed
+        .strip_prefix('#')
+        .or_else(|| trimmed.strip_prefix("0x"))
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .unwrap_or(trimmed);
+    if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    u32::from_str_radix(hex, 16).ok()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -310,4 +340,29 @@ pub fn normalize_workspace_uri(raw: &str) -> String {
         .replace("%28", "(")
         .replace("%29", ")");
     decoded.replace('\\', "/").to_ascii_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_project_hex_colors_and_falls_back() {
+        assert_eq!(parse_hex_color("#e11d48"), Some(0xe11d48));
+        assert_eq!(parse_hex_color("0x3b82f6"), Some(0x3b82f6));
+        assert_eq!(parse_hex_color("10b981"), Some(0x10b981));
+        assert_eq!(parse_hex_color("invalid"), None);
+        assert_eq!(parse_hex_color("#123"), None);
+
+        let proj = ProjectPolicy {
+            color: Some("#f59e0b".to_string()),
+            ..ProjectPolicy::default()
+        };
+        assert_eq!(proj.embed_color(), 0xf59e0b);
+        assert_eq!(proj.css_color().as_deref(), Some("#f59e0b"));
+
+        let default_proj = ProjectPolicy::default();
+        assert_eq!(default_proj.embed_color(), 0x2f71e3);
+        assert_eq!(default_proj.css_color(), None);
+    }
 }

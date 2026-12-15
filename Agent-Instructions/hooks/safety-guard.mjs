@@ -114,6 +114,40 @@ function splitSegments(input) {
   return segments;
 }
 
+function inspectFinishPushArgs(scriptArgs) {
+  const valueFlags = new Set([
+    "--repo",
+    "--title",
+    "--body",
+    "--bullet",
+    "--message-file",
+    "--path",
+    "--paths",
+    "--remote",
+    "--branch",
+    "--pr-base",
+  ]);
+  let sub = "";
+  let isReadOnlyFlag = false;
+  for (let i = 0; i < scriptArgs.length; i++) {
+    const a = scriptArgs[i];
+    if (valueFlags.has(a)) {
+      i++;
+      continue;
+    }
+    if (a === "--dry-run" || a === "-n" || a === "--help" || a === "-h") {
+      isReadOnlyFlag = true;
+      continue;
+    }
+    if (a.startsWith("-")) continue;
+    if (!sub) sub = a;
+  }
+  if (isReadOnlyFlag || sub === "audit" || sub === "clean" || sub === "help") {
+    return null;
+  }
+  return "Rule 2 Guard: `finish-push.mjs push` commits and pushes to GitHub and requires explicit user authorization.";
+}
+
 function checkSegment(tokens, depth = 0) {
   if (!tokens.length || depth > 2) return null;
 
@@ -186,6 +220,39 @@ function checkSegment(tokens, depth = 0) {
     const a1 = lowerArgs[1] || "";
     if ((a0 === "pr" && a1 === "merge") || (a0 === "release" && a1 === "create") || (a0 === "repo" && a1 === "delete")) {
       return `Rule 2 Guard: \`gh ${a0} ${a1}\` modifies remote GitHub state and requires explicit confirmation.`;
+    }
+  }
+
+  // Rule 2: finish-push.mjs helper & finish-push shim (force_ask on push; allow audit, clean, help, and --dry-run)
+  if (cmd === "finish-push") {
+    const reason = inspectFinishPushArgs(lowerArgs);
+    if (reason) return reason;
+  }
+
+  if (cmd === "ant" || cmd === "node" || cmd === "bun" || cmd === "deno") {
+    const finishIdx = rest.findIndex((t) => {
+      const base = normalizeCmdName(t.value);
+      return base === "finish-push.mjs" || base === "finish-push.ts" || base === "finish-push";
+    });
+    if (finishIdx >= 0) {
+      const reason = inspectFinishPushArgs(lowerArgs.slice(finishIdx + 1));
+      if (reason) return reason;
+    }
+
+    // Rule 3: install-tools.mjs --build compiles release .exe binaries
+    const installIdx = rest.findIndex((t) => {
+      const base = normalizeCmdName(t.value);
+      return base === "install-tools.mjs" || base === "install-tools";
+    });
+    if (installIdx >= 0) {
+      const instArgs = lowerArgs.slice(installIdx + 1);
+      if (
+        instArgs.includes("--build") &&
+        !instArgs.includes("--dry-run") &&
+        !instArgs.includes("-n")
+      ) {
+        return "Rule 3 Guard: `install-tools.mjs --build` compiles release EXE binaries and requires explicit build authorization.";
+      }
     }
   }
 
