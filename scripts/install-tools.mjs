@@ -126,16 +126,28 @@ function parseArgs(argv) {
   return opts;
 }
 
-function getUserPathEntries() {
+function runPowerShellEncoded(psSource, timeoutMs = 10000) {
+  const encoded = Buffer.from(psSource, "utf16le").toString("base64");
+  return spawnSync("powershell", ["-NoProfile", "-EncodedCommand", encoded], {
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: timeoutMs,
+  });
+}
+
+function getUserPathEntries(allowFallback = true) {
   if (!IS_WIN) {
     return (process.env.PATH || "").split(path.delimiter).filter(Boolean);
   }
-  const res = spawnSync(
-    "powershell",
-    ["-NoProfile", "-Command", '[Environment]::GetEnvironmentVariable("Path", "User")'],
-    { encoding: "utf8", windowsHide: true, timeout: 10000 }
+  const res = runPowerShellEncoded(
+    "[Environment]::GetEnvironmentVariable('Path', 'User')",
+    10000
   );
   if (res.error || res.status !== 0) {
+    if (!allowFallback) {
+      const detail = (res.stderr || res.stdout || String(res.error || `exit ${res.status}`)).trim();
+      throw new Error(`Failed to read Windows User PATH safely: ${detail}`);
+    }
     return (process.env.PATH || "").split(";").filter(Boolean);
   }
   return (res.stdout || "")
@@ -156,11 +168,7 @@ function setUserPathEntries(entries) {
     `$newPath = [Text.Encoding]::UTF8.GetString($bytes)`,
     `[Environment]::SetEnvironmentVariable('Path', $newPath, 'User')`,
   ].join("; ");
-  const res = spawnSync("powershell", ["-NoProfile", "-Command", psScript], {
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 15000,
-  });
+  const res = runPowerShellEncoded(psScript, 15000);
   if (res.error || res.status !== 0) {
     return {
       ok: false,
@@ -233,7 +241,7 @@ function inspectTools(opts) {
     }
   }
 
-  const userEntries = getUserPathEntries();
+  const userEntries = getUserPathEntries(true);
   const inUserPath = pathContainsDir(userEntries, opts.binDir);
 
   return {
@@ -332,7 +340,7 @@ function handleInstall(opts) {
   let pathUpdated = false;
   let pathNote = opts.noPath ? "skipped (--no-path)" : "already present";
   if (!opts.noPath && IS_WIN) {
-    const entries = getUserPathEntries();
+    const entries = getUserPathEntries(false);
     if (!pathContainsDir(entries, opts.binDir)) {
       if (opts.dryRun) {
         pathUpdated = true;
@@ -393,7 +401,7 @@ function handleUninstall(opts) {
   let pathUpdated = false;
   let pathNote = "unchanged";
   if (opts.removePath && !opts.noPath && IS_WIN) {
-    const entries = getUserPathEntries();
+    const entries = getUserPathEntries(false);
     const targetKey = normPathKey(opts.binDir);
     const filtered = entries.filter((e) => {
       try {

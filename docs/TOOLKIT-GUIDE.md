@@ -130,7 +130,7 @@ Every change to Vibemaxxer must uphold these invariants (enforced automatically 
 | :--- | :--- | :--- |
 | **ANT 17.0 (Windows)** | `child_process.spawnSync(..., { cwd })` **ignores `options.cwd`** and runs in parent `process.cwd()`. | Always pass explicit directory args (`git -C <dir> ...`, `--repo <dir>`, `gh ... -R owner/repo`). |
 | **ANT 17.0** | `node:test`, `ant:test`, `node:sqlite`, `ant:sqlite` are not built in; importing `ant:internal/pkg` runs the CLI. | Write tests with `node:assert/strict` in `tests/*_test.mjs`. |
-| **PowerShell 5.1** | Mangles complex quotes in multiline `ant -e "..."`; no `&&`/`||` operators. | Use script files (`ant script.mjs`), repeatable `--bullet` flags, and `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`. |
+| **PowerShell 5.1** | Mangles complex quotes in multiline `ant -e "..."` and `CreateProcess` `-Command` args; no `&&`/`||` operators. | Use script files (`ant script.mjs`), `-EncodedCommand` (UTF-16LE Base64) from `spawnSync`, repeatable `--bullet` flags, and `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`. |
 | **Git on Windows** | `git status --porcelain` lines start with a space (`" M file"`); `.trim()` on full stdout corrupts line 0. Non-ASCII paths get octal-escaped by default. | Split lines without trimming stdout first; pass `-c core.quotepath=false`; normalize drive-letter casing on path comparisons. |
 | **Windows NTFS** | Compatibility junctions (`AppData\Local\Application Data`) cause infinite recursion or access errors. | Always check `symlink_metadata` / `lstatSync` + `FILE_ATTRIBUTE_REPARSE_POINT (0x0400)` before descending or deleting. |
 | **Rust `vibetest` binary** | `vibetest` uses `--help` (no `--version` flag). | Probe availability with `vibetest --help`. |
