@@ -14,53 +14,47 @@ export const MCP_TOOLS: McpToolDef[] = [
   {
     name: "get_mcp_context",
     description:
-      "Get the active Discord-Antigravity profile, actor role/quotas, allowed projects (with context_file paths), pending Discord tasks, and recent GitHub commits. Only call when launched from Discord or explicitly asked.",
-    inputSchema: {
-      type: "object",
-      properties: {},
-    },
+      "Get active profile, role/quotas, allowed projects (context_file paths), pending tasks, and recent GitHub commits. Call only from Discord sessions or when asked.",
+    inputSchema: { type: "object", properties: {} },
   },
   {
     name: "list_pending_tasks",
-    description: "List queued or running Discord-triggered tasks for the active profile.",
+    description: "List Discord-triggered tasks for the active profile.",
     inputSchema: {
       type: "object",
       properties: {
         status: {
           type: "string",
           enum: ["pending", "running", "completed", "failed", "cancelled"],
-          description: "Optional status filter (defaults to pending).",
+          description: "Filter by status (default: pending).",
         },
       },
     },
   },
   {
     name: "claim_task",
-    description: "Claim a pending Discord task before working on it and attach the current Antigravity conversation ID.",
+    description: "Claim a pending Discord task and link the conversation ID.",
     inputSchema: {
       type: "object",
       properties: {
-        task_id: { type: "string", description: "UUID of the task to claim." },
-        conversation_id: {
-          type: "string",
-          description: "Optional Antigravity conversation ID.",
-        },
+        task_id: { type: "string", description: "Task UUID." },
+        conversation_id: { type: "string", description: "Optional conversation ID." },
       },
       required: ["task_id"],
     },
   },
   {
     name: "complete_task",
-    description: "Mark a Discord task completed or failed and post the result summary back to Discord (pinging the requester).",
+    description: "Mark a Discord task completed/failed and post a concise summary back to Discord.",
     inputSchema: {
       type: "object",
       properties: {
-        task_id: { type: "string", description: "UUID of the task." },
-        summary: { type: "string", description: "Concise summary to post to Discord." },
+        task_id: { type: "string", description: "Task UUID." },
+        summary: { type: "string", description: "Concise Discord summary." },
         status: {
           type: "string",
           enum: ["completed", "failed"],
-          description: "Final status (defaults to completed).",
+          description: "Final status (default: completed).",
         },
         conversation_id: { type: "string", description: "Optional conversation ID." },
       },
@@ -69,14 +63,14 @@ export const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: "discord_notify_user",
-    description: "Send a notification pinging the profile owner in their configured Discord notification channel.",
+    description: "Ping the profile owner in their configured Discord notification channel.",
     inputSchema: {
       type: "object",
       properties: {
-        message: { type: "string", description: "Message to send to Discord." },
+        message: { type: "string", description: "Notification message." },
         conversation_id: {
           type: "string",
-          description: "Optional conversation ID (prevents duplicate Stop-hook ping).",
+          description: "Optional conversation ID (suppresses duplicate Stop-hook ping).",
         },
       },
       required: ["message"],
@@ -84,19 +78,13 @@ export const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: "get_github_history",
-    description: "Get recently tracked GitHub commits for the active profile.",
-    inputSchema: {
-      type: "object",
-      properties: {},
-    },
+    description: "Get recent tracked GitHub commits for the active profile.",
+    inputSchema: { type: "object", properties: {} },
   },
   {
     name: "get_usage_status",
-    description: "Get delegated guest access grants and remaining hourly/daily/total usage quotas.",
-    inputSchema: {
-      type: "object",
-      properties: {},
-    },
+    description: "Get guest grants and remaining hourly/daily/total usage quotas.",
+    inputSchema: { type: "object", properties: {} },
   },
 ];
 

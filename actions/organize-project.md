@@ -43,8 +43,7 @@
 ### 2. Phase 1 — Read-Only Structural Audit
 
 1. **Map Workspace Inventory**:
-   - Inspect top-level and 2–3 level tree (`Get-ChildItem -Depth 3` excluding `.git`, `node_modules`, `target`, `.venv`).
-   - Separate tracked files (`git ls-files`), untracked files (`git ls-files --others --exclude-standard`), and ignored build/cache folders (`git status --ignored -s`).
+   - Fast path: run `radiant map .` and `radiant trail . --json` for a `.gitignore`-aware tree, public symbol outline, Git status, and Tier A/B untracked triage (or fall back to `Get-ChildItem -Depth 3` + `git ls-files`).
 2. **Identify Organizational Pain Points**:
    - Root directory clutter (loose helper scripts, one-off test probes, notes, exported reports, stray `.log`/`.tmp`/`.bak` files).
    - Mixed concerns (tests, docs, scripts, and source dumped together at root).
@@ -53,7 +52,7 @@
    - Broken relative Markdown links or stale commands documented in `README.md`.
    - Duplicate config files or superseded legacy modules.
 3. **Capture Baseline Verification**:
-   - Run existing non-EXE checks (e.g., `ant test` / test script, `cargo check`, `pytest`, linter) so you can prove zero regressions after reorganizing.
+   - Run existing non-EXE checks (`tesla run . --json`, or `ant` tests / `cargo check` / `pytest` / linter) so you can prove zero regressions after reorganizing.
 
 ---
 

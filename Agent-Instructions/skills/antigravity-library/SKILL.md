@@ -1,72 +1,37 @@
 ---
 name: antigravity-library
-description: Keep the unified %USERPROFILE%\Downloads\Antigravity project library and library.json synced whenever projects are created, moved, renamed, removed, or have launch commands or ports changed, and guide full initial unification/organization of scattered projects into Downloads\Antigravity.
+description: >-
+  Sync %USERPROFILE%\Downloads\Antigravity and library.json on project create,
+  move, rename, delete, or port/command changes, or unify scattered projects.
 ---
 
 # Antigravity Project Library Sync
 
-All local coding and Antigravity projects (excluding `Vibecode-QOL`) live inside `%USERPROFILE%\Downloads\Antigravity\<group>\<project>\` and are launched through the native Rust launcher (`%USERPROFILE%\Downloads\Antigravity\AntigravityLibrary.exe`) backed by `%USERPROFILE%\Downloads\Antigravity\library.json`.
+All local projects (excluding `Vibecode-QOL`) live in `%USERPROFILE%\Downloads\Antigravity\<group>\<project>\` backed by `%USERPROFILE%\Downloads\Antigravity\library.json` and the native launcher (`antigravity-library`).
 
 ## Thematic Groups
+Default groups: `ai` (AI/agents), `discord` (bots/bridges), `web-apps` (local web dashboards), `tools` (utilities/scanners), `games` (mods/servers), `archive` (inactive/experiments). Any extra top-level folder is auto-registered by `antigravity-sync sync`.
 
-Default groups discovered and organized by the launcher (any additional top-level group folder under `%USERPROFILE%\Downloads\Antigravity\` is registered automatically by `antigravity-sync.exe sync`):
-
-| Group ID | Label | Purpose |
-| :--- | :--- | :--- |
-| `ai` | AI & Agents | Local AI trainers, harnesses, and AI browser extensions |
-| `discord` | Discord Bots & Tools | Standalone Discord bots, archivers, and bridges |
-| `web-apps` | Web Apps | Local web dashboards, Next.js / SvelteKit / FastAPI apps |
-| `tools` | Utilities & Tools | Scanners, Windows optimizers, and local developer utilities |
-| `games` | Games & Mods | Game tooling, servers, bots, and Gradle/Java mods |
-| `archive` | Archive | Legacy scripts, experiments, media projects, and inactive repos |
-
-## Sync CLI (`antigravity-sync.exe`)
-
-Binary path: `%USERPROFILE%\Downloads\Antigravity\launcher\target\release\antigravity-sync.exe`
+## Sync CLI (`antigravity-sync`)
+Invoke `antigravity-sync` on PATH (fallback: `%USERPROFILE%\Downloads\Antigravity\launcher\target\release\antigravity-sync.exe` or `cargo run --quiet --manifest-path "%USERPROFILE%\Downloads\Vibecode-QOL\utils\antigravity-launcher\Cargo.toml" --bin antigravity-sync --`):
 
 ```powershell
-# Non-destructive scan: adds new folders, clears stale missing flags, preserves custom profiles
-antigravity-sync.exe sync
-
-# Remove entries whose folders were intentionally deleted
-antigravity-sync.exe sync --prune
-
-# Preview changes without writing library.json
-antigravity-sync.exe sync --dry-run
-
-# Validate schema, group IDs, relative paths, and profiles
-antigravity-sync.exe validate
-
-# List all registered entries (or filter by group / JSON)
-antigravity-sync.exe list
-antigravity-sync.exe list --group web-apps --json
-
-# Add or update a launch profile on an entry
-antigravity-sync.exe set-profile `
-  --id "web-apps/my-app" `
-  --name "Dev Server" `
-  --cmd "ant" `
-  --args "dev" `
-  --url "http://localhost:3000" `
-  --mode console `
-  --make-default
+antigravity-sync sync                     # Non-destructive scan; preserves custom profiles
+antigravity-sync sync --prune             # Remove intentionally deleted folders
+antigravity-sync sync --dry-run           # Preview without writing library.json
+antigravity-sync validate                 # Verify schema, IDs, relative paths & profiles
+antigravity-sync list --json              # Compact JSON (--group <id>, --pretty optional)
+antigravity-sync set-profile --id "web-apps/my-app" --name "Dev" --cmd "ant" --args "dev" --url "http://localhost:3000" --mode console --make-default
 ```
 
-## Non-Runnable Companion Folders
+## Guards & Conventions
+- **Companion folders**: Add empty `.libraryignore` inside non-runnable asset/notes subfolders so `sync` skips them.
+- **Relative paths only**: Entries store `relative_path` under `settings.root_dir`; `settings.browser_exe` defaults to Firefox (`C:\Program Files\Mozilla Firefox\firefox.exe`).
+- **Hard exclusions**: Never move `Vibecode-QOL` into `Downloads\Antigravity`, register `Vibecode-QOL` in `library.json`, or store secrets/tokens in `library.json`.
+- **Atomic writes**: Write temp + rename if editing directly, then run `antigravity-sync validate` (GUI hot-reloads in ~1s).
 
-Place an empty `.libraryignore` file inside any subfolder under `<group>\` that is a companion asset/notes directory rather than a standalone project so `antigravity-sync.exe sync` skips it cleanly.
-
-## `library.json` Conventions & Guards
-
-- **Relative paths only**: Store `relative_path` relative to `settings.root_dir` (`<group>\<project>`), never absolute paths inside `entries`.
-- **Browser default**: `settings.browser_exe` defaults to `C:\Program Files\Mozilla Firefox\firefox.exe` (Rule 12).
-- **Hard exclusions**: Never move `Vibecode-QOL` into `Downloads\Antigravity`, never add `Vibecode-QOL` to `library.json`, and never store `.env` secrets, API keys, or tokens in `library.json`.
-- **Atomic writes**: When editing `library.json` programmatically, write a temp file and rename, then run `antigravity-sync.exe validate`. The running GUI hot-reloads `library.json` automatically within ~1 second.
-
-## Full Initial Unification & Organization
-
-When the user asks to collect/unify scattered projects across their machine into `%USERPROFILE%\Downloads\Antigravity\<group>\`, migrate stray project folders, or repair broken `.venv` / `mcp_config.json` / hardcoded script paths:
-
-1. Default to **plan-first (`/plan`)** — inventory read-only and get explicit approval before moving folders or compiling any launcher binaries (Rule 3).
-2. Read and follow the full playbook + prompts at `%USERPROFILE%\.gemini\config\actions\unify-antigravity-library.md` (fallback: `Vibecode-QOL\actions\unify-antigravity-library.md`).
-3. Always exclude `Vibecode-QOL` and non-project personal files, redact env values when inspecting `mcp_config.json`, rebuild moved Python `.venv`s, and verify Git repos + `antigravity-sync.exe validate` afterward.
+## Full Initial Unification
+When unifying scattered folders or repairing moved `.venv`/`mcp_config.json`/hardcoded paths:
+1. Default to **plan-first (`/plan`)** — inventory read-only and get approval before moving folders or building EXEs (Rule 3).
+2. Read `%USERPROFILE%\.gemini\config\actions\unify-antigravity-library.md` (fallback: `Vibecode-QOL\actions\unify-antigravity-library.md`).
+3. Exclude `Vibecode-QOL` & personal files, redact MCP secrets, rebuild moved `.venv`s, and verify with `antigravity-sync validate` + `pharos doctor --scan-library --json`.

@@ -1,0 +1,23 @@
+[package]
+name = "pharos"
+version = "0.1.0"
+edition = "2024"
+description = "Pharos — read-only .env key diff, ~/.gemini BLAKE3 sync-status, toolchain/MCP/.venv doctor & Antigravity token auditor CLI"
+
+[lib]
+name = "pharos"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pharos"
+path = "src/bin/pharos.rs"
+
+[dependencies]
+anyhow = "1"
+blake3 = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

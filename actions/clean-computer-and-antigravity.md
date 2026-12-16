@@ -59,7 +59,7 @@
 
 ### 2. Phase 1 — Read-Only Measurement & Audit
 
-Collect real measurements via PowerShell 5.1 before proposing anything:
+Fast path: run `magnetar audit --scope all --json` for parallel, junction-safe measurement of repo surgical builds, dev caches, and `~/.gemini` bloat (plus `pharos tokens .` to check brain/prompt overhead). Supplement with PowerShell 5.1 for Recycle Bin / AI model caches:
 
 1. **Baseline Drive Usage**:
    ```powershell
@@ -111,7 +111,7 @@ Wait for explicit user approval (and Tier 2 choices) before executing Phase 3.
 
 ### 4. Phase 3 — Safe Execution
 
-1. Execute Tier 1 + ONLY the user-approved Tier 2 items.
+1. Execute Tier 1 + ONLY the user-approved Tier 2 items (prefer `magnetar clean --scope all --tier1 [--gemini-media ...] --json`, previewing with `--dry-run` first).
 2. When deleting `Temp` or GPU shader caches, iterate top-level items with `-ErrorAction SilentlyContinue` so locked in-use files are cleanly skipped (report deleted count + skipped count).
 3. Use native prune commands where available:
    - `pnpm.cmd store prune` (if `pnpm` is installed)

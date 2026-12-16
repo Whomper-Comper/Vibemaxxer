@@ -53,9 +53,13 @@ enum Commands {
         #[arg(long)]
         include_reparse_points: bool,
 
-        /// Output JSON instead of human-readable report
+        /// Output compact JSON instead of human-readable report
         #[arg(long)]
         json: bool,
+
+        /// Pretty-print JSON output (implies --json)
+        #[arg(long)]
+        pretty: bool,
 
         /// Write output to a file path as well as stdout
         #[arg(long, value_name = "FILE")]
@@ -95,6 +99,7 @@ fn main() -> Result<()> {
             include_hardlinks,
             include_reparse_points,
             json,
+            pretty,
             out,
         } => {
             let scan_mode: ScanMode = mode.into();
@@ -113,8 +118,10 @@ fn main() -> Result<()> {
                 _ => run_tidiness_scan(scan_mode, &config, &cancel, None),
             };
 
-            let rendered = if json {
+            let rendered = if pretty {
                 serde_json::to_string_pretty(&result)?
+            } else if json {
+                serde_json::to_string(&result)?
             } else {
                 format_human_report(&result)
             };

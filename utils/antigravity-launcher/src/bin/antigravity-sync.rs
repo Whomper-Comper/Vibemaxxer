@@ -54,6 +54,8 @@ enum Commands {
         group: Option<String>,
         #[arg(long)]
         json: bool,
+        #[arg(long)]
+        pretty: bool,
     },
     /// Add or update a launch profile on an existing entry
     SetProfile {
@@ -138,15 +140,21 @@ fn main() -> Result<()> {
                 anyhow::bail!("Validation failed with {} error(s)", errs.len());
             }
         }
-        Commands::List { group, json } => {
+        Commands::List {
+            group,
+            json,
+            pretty,
+        } => {
             let manifest = LibraryManifest::load(&manifest_path)?;
             let filtered: Vec<_> = manifest
                 .entries
                 .iter()
                 .filter(|e| group.as_ref().map(|g| &e.group == g).unwrap_or(true))
                 .collect();
-            if json {
+            if pretty {
                 println!("{}", serde_json::to_string_pretty(&filtered)?);
+            } else if json {
+                println!("{}", serde_json::to_string(&filtered)?);
             } else {
                 for e in filtered {
                     let status = if e.missing {

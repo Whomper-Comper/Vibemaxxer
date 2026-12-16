@@ -80,10 +80,10 @@ Push Options:
   --no-stage                 Commit only already-staged changes
   --remote <name>            Remote name (default: tracked upstream remote or origin)
   --branch <name>            Branch to push (default: current branch)
-  --skip-hygiene             Skip external vibetest hygiene (built-in secret blocklist still runs)
+  --skip-hygiene             Skip external Tesla hygiene (built-in secret blocklist still runs)
   --strict-hygiene           Fail push on hygiene warnings as well as errors
   --strict-email             Fail push if git user.email is not a @users.noreply.github.com address
-  --test                     Run prebuilt vibetest run --changed --json before committing/pushing
+  --test                     Run prebuilt tesla run --changed --json before committing/pushing
   --pr                       Create (or link existing) GitHub PR via gh CLI on feature branches
   --pr-base <branch>         Target base branch for --pr (optional; defaults to repo default)
   --pr-draft                 Open the --pr pull request as a draft
@@ -415,24 +415,29 @@ function resolveRepoInfo(inputDir, requestedRemote, requestedBranch) {
   };
 }
 
-function findVibetestBinary(repoRoot) {
-  const exe = IS_WIN ? "vibetest.exe" : "vibetest";
-  const vibecodeQol = path.join(os.homedir(), "Downloads", "Vibecode-QOL", "utils", "vibetest");
+function findTeslaBinary(repoRoot) {
+  const teslaExe = IS_WIN ? "tesla.exe" : "tesla";
+  const legacyExe = IS_WIN ? "vibetest.exe" : "vibetest";
+  const homeUtils = path.join(os.homedir(), "Downloads", "Vibecode-QOL", "utils");
   const candidates = [
-    path.join(repoRoot, "utils", "vibetest", "target", "release", exe),
-    path.join(repoRoot, "utils", "vibetest", "target", "debug", exe),
-    path.join(vibecodeQol, "target", "release", exe),
-    path.join(vibecodeQol, "target", "debug", exe),
+    path.join(repoRoot, "utils", "tesla", "target", "release", teslaExe),
+    path.join(repoRoot, "utils", "tesla", "target", "debug", teslaExe),
+    path.join(homeUtils, "tesla", "target", "release", teslaExe),
+    path.join(homeUtils, "tesla", "target", "debug", teslaExe),
+    path.join(repoRoot, "utils", "vibetest", "target", "release", legacyExe),
+    path.join(homeUtils, "vibetest", "target", "release", legacyExe),
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
   }
-  const probe = spawnSync("vibetest", ["--help"], {
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 5000,
-  });
-  if (!probe.error && probe.status === 0) return "vibetest";
+  for (const cmd of ["tesla", "vibetest"]) {
+    const probe = spawnSync(cmd, ["--help"], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 5000,
+    });
+    if (!probe.error && probe.status === 0) return cmd;
+  }
   return null;
 }
 
@@ -499,14 +504,14 @@ function runHygieneChecks(repoRoot, candidateRelPaths, opts, authorEmail = "") {
     }
   }
 
-  // 3. Optional prebuilt vibetest hygiene gate (never compiles release EXEs)
-  let vibetestStatus = "skipped";
+  // 3. Optional prebuilt Tesla hygiene gate (never compiles release EXEs)
+  let teslaStatus = "skipped";
   if (opts.skipHygiene) {
-    vibetestStatus = "skipped (--skip-hygiene)";
+    teslaStatus = "skipped (--skip-hygiene)";
   } else {
-    const bin = findVibetestBinary(repoRoot);
+    const bin = findTeslaBinary(repoRoot);
     if (!bin) {
-      vibetestStatus = "skipped (no prebuilt vibetest binary)";
+      teslaStatus = "skipped (no prebuilt tesla binary)";
     } else {
       const res = spawnSync(bin, ["hygiene", repoRoot, "--json"], {
         cwd: repoRoot,
@@ -516,11 +521,11 @@ function runHygieneChecks(repoRoot, candidateRelPaths, opts, authorEmail = "") {
         maxBuffer: 16 * 1024 * 1024,
       });
       if (res.error) {
-        vibetestStatus = `error (${res.error.message})`;
+        teslaStatus = `error (${res.error.message})`;
         warnings.push({
-          rule: "vibetest/exec",
+          rule: "tesla/exec",
           path: ".",
-          message: `Failed to execute vibetest: ${res.error.message}`,
+          message: `Failed to execute tesla: ${res.error.message}`,
         });
       } else {
         try {
@@ -531,7 +536,7 @@ function runHygieneChecks(repoRoot, candidateRelPaths, opts, authorEmail = "") {
           for (const f of findings) {
             const sev = String(f.severity || "").toLowerCase();
             const item = {
-              rule: f.rule || "vibetest/hygiene",
+              rule: f.rule || "tesla/hygiene",
               path: f.path || ".",
               line: f.line ?? undefined,
               message: f.message || "",
@@ -544,16 +549,16 @@ function runHygieneChecks(repoRoot, candidateRelPaths, opts, authorEmail = "") {
               warnings.push(item);
             }
           }
-          if (errCount > 0) vibetestStatus = `fail (${errCount} error(s), ${warnCount} warning(s))`;
-          else if (warnCount > 0) vibetestStatus = `warn (${warnCount} warning(s))`;
-          else vibetestStatus = "pass";
+          if (errCount > 0) teslaStatus = `fail (${errCount} error(s), ${warnCount} warning(s))`;
+          else if (warnCount > 0) teslaStatus = `warn (${warnCount} warning(s))`;
+          else teslaStatus = "pass";
         } catch {
-          vibetestStatus = res.status === 0 ? "pass" : `fail (exit ${res.status})`;
+          teslaStatus = res.status === 0 ? "pass" : `fail (exit ${res.status})`;
           if (res.status !== 0) {
             errors.push({
-              rule: "vibetest/hygiene",
+              rule: "tesla/hygiene",
               path: ".",
-              message: (res.stderr || res.stdout || "vibetest hygiene failed").trim().slice(0, 400),
+              message: (res.stderr || res.stdout || "tesla hygiene failed").trim().slice(0, 400),
             });
           }
         }
@@ -565,7 +570,7 @@ function runHygieneChecks(repoRoot, candidateRelPaths, opts, authorEmail = "") {
   return {
     ok: !failed,
     built_in: errors.some((e) => e.rule.startsWith("built-in/")) ? "fail" : "pass",
-    vibetest: vibetestStatus,
+    tesla: teslaStatus,
     errors,
     warnings,
   };
@@ -1215,7 +1220,7 @@ function printHumanAudit(report) {
   console.log(`Repo    : ${report.repo}`);
   console.log(`Branch  : ${report.branch || "(detached)"} -> ${report.remote} (${report.remote_url || "no remote"})`);
   console.log(`Status  : ${report.status.changed_count} changed, ${report.status.untracked_count} untracked, ${report.status.ahead} ahead / ${report.status.behind} behind`);
-  console.log(`Hygiene : built-in=${report.hygiene.built_in}, vibetest=${report.hygiene.vibetest}`);
+  console.log(`Hygiene : built-in=${report.hygiene.built_in}, tesla=${report.hygiene.tesla}`);
   if (report.hygiene.errors.length > 0) {
     for (const e of report.hygiene.errors) console.log(`  [ERR ] (${e.rule}) ${e.path}: ${e.message}`);
   }
@@ -1246,7 +1251,7 @@ function printHumanPush(report) {
   const tag = report.dry_run ? "[DRY RUN] " : "";
   console.log(`${tag}Repo    : ${report.repo}`);
   console.log(`${tag}Target  : ${report.remote}/${report.branch} (${report.remote_url})`);
-  console.log(`${tag}Hygiene : built-in=${report.hygiene.built_in}, vibetest=${report.hygiene.vibetest}`);
+  console.log(`${tag}Hygiene : built-in=${report.hygiene.built_in}, tesla=${report.hygiene.tesla}`);
   if (report.commit.created) {
     console.log(`${tag}Commit  : ${report.commit.sha || "(planned)"} — ${report.commit.title}`);
   } else {
@@ -1312,11 +1317,11 @@ function emitFailure(message, details, opts, exitCode = 1) {
 }
 
 function runScopedTests(repoRoot) {
-  const bin = findVibetestBinary(repoRoot);
+  const bin = findTeslaBinary(repoRoot);
   if (!bin) {
     return {
       ok: false,
-      summary: "no prebuilt vibetest binary found",
+      summary: "no prebuilt tesla binary found",
       failed_checks: [],
     };
   }
@@ -1329,7 +1334,7 @@ function runScopedTests(repoRoot) {
   if (res.error) {
     return {
       ok: false,
-      summary: `failed to run vibetest: ${res.error.message}`,
+      summary: `failed to run tesla: ${res.error.message}`,
       failed_checks: [],
     };
   }

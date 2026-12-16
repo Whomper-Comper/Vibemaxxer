@@ -18,20 +18,27 @@ import path from "node:path";
 const IS_WIN = process.platform === "win32";
 
 const TOOL_CATALOG = [
-  { name: "vibetest", crateDir: "utils/vibetest", bin: "vibetest.exe", gui: false },
-  { name: "parm", crateDir: "utils/parm", bin: "parm.exe", gui: false },
-  { name: "et", crateDir: "utils/et", bin: "et.exe", gui: false },
-  { name: "a-sock", crateDir: "utils/a-sock", bin: "a-sock.exe", gui: false },
-  { name: "pwp", crateDir: "utils/pwp", bin: "pwp.exe", gui: false },
-  { name: "dung-beetle", crateDir: "utils/dung-beetle", bin: "dung-beetle.exe", gui: false },
-  { name: "pheromones", crateDir: "utils/pheromones", bin: "pheromones.exe", gui: false },
-  { name: "meerkat", crateDir: "utils/meerkat", bin: "meerkat.exe", gui: false },
-  { name: "whtmt", crateDir: "utils/whtmt", bin: "whtmt.exe", gui: false },
+  { name: "tesla", crateDir: "utils/tesla", bin: "tesla.exe", gui: false },
+  { name: "radiant", crateDir: "utils/radiant", bin: "radiant.exe", gui: false },
+  { name: "pharos", crateDir: "utils/pharos", bin: "pharos.exe", gui: false },
+  { name: "magnetar", crateDir: "utils/magnetar", bin: "magnetar.exe", gui: false },
   { name: "antigravity-sync", crateDir: "utils/antigravity-launcher", bin: "antigravity-sync.exe", gui: false },
   { name: "czkawka-lite-cli", crateDir: "utils/czkawka-lite", bin: "czkawka-lite-cli.exe", gui: false },
   { name: "antigravity-library", crateDir: "utils/antigravity-launcher", bin: "antigravity-library.exe", gui: true },
   { name: "czkawka-lite", crateDir: "utils/czkawka-lite", bin: "czkawka-lite.exe", gui: true },
   { name: "local-bot-panel", crateDir: "utils/local-bot-control-panel", bin: "local-bot-panel.exe", gui: true },
+];
+
+const RETIRED_BINS = [
+  "vibetest.exe",
+  "parm.exe",
+  "meerkat.exe",
+  "pheromones.exe",
+  "et.exe",
+  "whtmt.exe",
+  "a-sock.exe",
+  "pwp.exe",
+  "dung-beetle.exe",
 ];
 
 const SHIM_NAME = "finish-push.cmd";
@@ -241,6 +248,10 @@ function inspectTools(opts) {
     }
   }
 
+  const retiredPresent = RETIRED_BINS.filter((fname) =>
+    fs.existsSync(path.join(opts.binDir, fname))
+  );
+
   const userEntries = getUserPathEntries(true);
   const inUserPath = pathContainsDir(userEntries, opts.binDir);
 
@@ -255,6 +266,7 @@ function inspectTools(opts) {
       up_to_date: shimUpToDate,
     },
     tools,
+    retired_present: retiredPresent,
   };
 }
 
@@ -271,6 +283,9 @@ function handleStatus(opts) {
       const buildTag = t.built ? "built" : "not-built";
       const instTag = t.up_to_date ? "installed(sync)" : t.installed ? "installed(stale)" : "not-installed";
       console.log(`  ${t.bin.padEnd(24)} ${buildTag.padEnd(11)} ${instTag}`);
+    }
+    if (state.retired_present.length > 0) {
+      console.log(`Retired binaries : ${state.retired_present.join(", ")} (cleaned on install/uninstall)`);
     }
   }
 }
@@ -337,6 +352,15 @@ function handleInstall(opts) {
     fs.writeFileSync(shimPath, SHIM_BODY, "utf8");
   }
 
+  const retiredRemoved = [];
+  for (const fname of RETIRED_BINS) {
+    const p = path.join(opts.binDir, fname);
+    if (fs.existsSync(p)) {
+      if (!opts.dryRun) fs.unlinkSync(p);
+      retiredRemoved.push(fname);
+    }
+  }
+
   let pathUpdated = false;
   let pathNote = opts.noPath ? "skipped (--no-path)" : "already present";
   if (!opts.noPath && IS_WIN) {
@@ -368,6 +392,7 @@ function handleInstall(opts) {
     build_errors: buildErrors,
     installed_bins: installedBins,
     skipped_unbuilt: skippedUnbuilt,
+    retired_removed: retiredRemoved,
     shim_installed: SHIM_NAME,
     path_updated: pathUpdated,
     path_note: pathNote,
@@ -382,6 +407,9 @@ function handleInstall(opts) {
     if (skippedUnbuilt.length > 0) {
       console.log(`${tag}Skipped unbuilt  : ${skippedUnbuilt.join(", ")} (pass --build if authorized)`);
     }
+    if (retiredRemoved.length > 0) {
+      console.log(`${tag}Retired removed  : ${retiredRemoved.join(", ")}`);
+    }
     console.log(`${tag}User PATH        : ${pathNote}`);
   }
   if (!ok) process.exit(1);
@@ -389,7 +417,7 @@ function handleInstall(opts) {
 
 function handleUninstall(opts) {
   const removed = [];
-  const candidates = [...TOOL_CATALOG.map((t) => t.bin), SHIM_NAME];
+  const candidates = [...TOOL_CATALOG.map((t) => t.bin), ...RETIRED_BINS, SHIM_NAME];
   for (const fname of candidates) {
     const p = path.join(opts.binDir, fname);
     if (fs.existsSync(p)) {

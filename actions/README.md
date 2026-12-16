@@ -42,6 +42,7 @@ These shorter day-to-day workflows already live as progressive-disclosure skills
 | **`docs-sync`** | Pre-push `README.md` + project `AGENTS.md` verification and post-push clean worktree removal. |
 | **`project-bootstrap`** | Scaffolding a clean new repo (`README.md`, `AGENTS.md`, `.gitignore`, ANT or Python `.venv`). |
 | **`session-handoff`** | Writing `HANDOFF.md`, deleting unambiguous temp files, and outputting an explained `Delete-Request`. |
+| **`universal-test`** | Multi-stack tests, static hygiene & log compaction via `tesla` (`run`, `hygiene`, `roll`). |
 | **`windows-exe-release`** | Explicit-request-only EXE/installer build and SHA-256 smoke-test checklist (Rule 3). |
 
 ---
