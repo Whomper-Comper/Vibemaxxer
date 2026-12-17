@@ -7,7 +7,7 @@
 
 | Path | Stack | Binaries / Role |
 | :--- | :--- | :--- |
-| `Agent-Instructions/` | MD + ANT | Global rules (`rules/AGENTS.md`), 10 skills, 2 hooks, `finish-push.mjs`, `sync.mjs`/`sync.ps1`, ANT tests ([AGENTS.md](./Agent-Instructions/AGENTS.md)) |
+| `Agent-Instructions/` | MD + ANT | Global rules (`rules/AGENTS.md`), 11 skills (10 stable + 1 WIP), 2 hooks, `finish-push.mjs`, `sync.mjs`/`sync.ps1`, ANT tests ([AGENTS.md](./Agent-Instructions/AGENTS.md)) |
 | `actions/` | MD | 4 copy-paste plan-first playbooks synced to `~/.gemini/config/actions/` ([README.md](./actions/README.md)) |
 | `scripts/install-tools.mjs` | ANT | Deploys built CLIs + `finish-push.cmd` to `%USERPROFILE%\.vibemaxxer\bin\` & User `PATH`; cleans retired legacy EXEs |
 | `Discord-Antigravity-MCP/` | Rust + ANT TS | Discord bot + SQLite + GitHub feed + Web UI/Activity + stdio MCP ([AGENTS.md](./Discord-Antigravity-MCP/AGENTS.md)) |

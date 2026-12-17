@@ -15,4 +15,4 @@ This folder (`Agent-Instructions/`) is the single source of truth for global Ant
 
 ## Current Status
 
-- Token-optimized and synced to `%USERPROFILE%\.gemini\`: 16 rules in `rules/AGENTS.md` (~8.5 KB), 10 skills with tight idle headers routed to `tesla`/`radiant`/`pharos`/`magnetar`, 5 synced files under `config/actions/`, `config/scripts/finish-push.mjs` (Tesla-wired), `PreToolUse` safety guard, `PreInvocation`/`Stop` long-work ping hook, and 3 ANT test suites (`hooks_test.mjs`, `finish_push_test.mjs`, `installer_test.mjs`).
+- Token-optimized and synced to `%USERPROFILE%\.gemini\`: 16 rules in `rules/AGENTS.md` (~8.5 KB), 11 skills (`10` stable routed to `tesla`/`radiant`/`pharos`/`magnetar` + `1` WIP `ssh-remote-ops`) with tight idle headers, 5 synced files under `config/actions/`, `config/scripts/finish-push.mjs` (Tesla-wired), `PreToolUse` safety guard, `PreInvocation`/`Stop` long-work ping hook, and 3 ANT test suites (`hooks_test.mjs`, `finish_push_test.mjs`, `installer_test.mjs`).

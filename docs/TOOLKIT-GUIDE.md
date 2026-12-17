@@ -12,7 +12,7 @@ Vibemaxxer is organized into **4 top-level areas** comprising **11 maintained co
 
 | # | Component Path | Runtime / Stack | Binary / Entrypoint | Role |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | `Agent-Instructions/` | Markdown + ANT 17.0 (`.mjs`) + PS 5.1 | `scripts/sync.mjs`, `scripts/finish-push.mjs`, `hooks/*.mjs` | Source of truth synced to `%USERPROFILE%\.gemini\` (16 rules, 10 skills, 2 hooks, global push script) |
+| 1 | `Agent-Instructions/` | Markdown + ANT 17.0 (`.mjs`) + PS 5.1 | `scripts/sync.mjs`, `scripts/finish-push.mjs`, `hooks/*.mjs` | Source of truth synced to `%USERPROFILE%\.gemini\` (16 rules, 11 skills [10 stable + 1 WIP], 2 hooks, global push script) |
 | 2 | `actions/` | Markdown playbooks | `actions/*.md` | 4 plan-first playbooks synced per-entry to `%USERPROFILE%\.gemini\config\actions\` |
 | 3 | `scripts/install-tools.mjs` | ANT 17.0 (`.mjs`) | `scripts/install-tools.mjs` | Deploys built CLIs + `finish-push.cmd` into `%USERPROFILE%\.vibemaxxer\bin\`, manages User `PATH`, and cleans retired legacy `.exe`s |
 | 4 | `Discord-Antigravity-MCP/` | Rust + ANT TypeScript | `discord-bot/` + `mcp/src/index.ts` | Remote Discord bot, SQLite state, GitHub watcher, embedded dark Web UI/Activity, stdio MCP server |

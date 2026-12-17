@@ -10,7 +10,7 @@ Agent-Instructions/
 ├── AGENTS.md                        # Maintenance rules & verification checklist
 ├── rules/
 │   └── AGENTS.md                    # Source for %USERPROFILE%\.gemini\AGENTS.md (16 rules, ~8.5 KB)
-├── skills/                          # Source for %USERPROFILE%\.gemini\config\skills\ (10 skills)
+├── skills/                          # Source for %USERPROFILE%\.gemini\config\skills\ (11 skills: 10 stable + 1 WIP)
 │   ├── ant-js/                      # ANT JS/TS runtime CLI, APIs, Windows pitfalls
 │   ├── antigravity-library/         # Project library sync & workspace unification routing
 │   ├── bug-hunt/                    # Structured audit playbook for "optimize and bughunt"
@@ -19,6 +19,7 @@ Agent-Instructions/
 │   ├── project-bootstrap/           # Clean new repo scaffold (ANT JS/TS or Python)
 │   ├── project-organizer/           # Routes single-project organization & clutter triage (Radiant)
 │   ├── session-handoff/             # HANDOFF.md + safe cleanup + Delete-Request (Radiant trail)
+│   ├── ssh-remote-ops/              # [WIP] Non-interactive SSH, SCP transfer & Linux server deploy
 │   ├── universal-test/              # Multi-stack testing, hygiene & log compaction (Tesla)
 │   └── windows-exe-release/         # Explicit EXE build & SHA-256 smoke-test checklist
 ├── hooks/                           # Source for %USERPROFILE%\.gemini\config\hooks.json & hooks/

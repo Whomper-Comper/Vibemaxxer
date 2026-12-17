@@ -18,7 +18,7 @@ Vibemaxxer/
 │   └── TOOLKIT-GUIDE.md                      # Architecture & extension guide for maintainers
 ├── Agent-Instructions/                       # 1. Global Antigravity rules, skills, hooks, scripts & sync
 │   ├── rules/AGENTS.md                       # 16 universal agent rules (synced to ~/.gemini/AGENTS.md)
-│   ├── skills/                               # 10 progressive-disclosure skills (~35–45 tokens idle each)
+│   ├── skills/                               # 11 progressive-disclosure skills (10 stable + 1 WIP, ~35–45 tokens idle each)
 │   ├── hooks/                                # Zero-token PreToolUse guard + long-work Stop pinger
 │   ├── tests/                                # Automated ANT tests (hooks, finish_push, installer)
 │   └── scripts/                              # finish-push.mjs (global push/clean), sync.mjs & sync.ps1
@@ -61,7 +61,7 @@ Vibemaxxer/
 Source-of-truth configuration deployed into `%USERPROFILE%\.gemini\`. See [Agent-Instructions/README.md](./Agent-Instructions/README.md).
 
 - **16 Universal Rules (`rules/AGENTS.md`)**: Token-optimized (~8.5 KB, well under the 24 KB cap) covering short plain chat replies vs. detailed plans/docs/handoffs, Rule 2 GitHub push + `"work is finished"` ship flow, Rule 3 EXE build gate, ANT JS/TS default, Firefox default, Rule 8 handoffs + `Delete-Request`, Rule 14 session-scoped Discord MCP, Rule 15 pure-black zero-glow UI, and Rule 16 library sync.
-- **10 Progressive-Disclosure Skills (`skills/`)**: `ant-js`, `antigravity-library`, `bug-hunt`, `disk-cleanup`, `docs-sync`, `project-bootstrap`, `project-organizer`, `session-handoff`, `universal-test`, `windows-exe-release`.
+- **11 Progressive-Disclosure Skills (`skills/`)**: `ant-js`, `antigravity-library`, `bug-hunt`, `disk-cleanup`, `docs-sync`, `project-bootstrap`, `project-organizer`, `session-handoff`, `ssh-remote-ops` *(WIP)*, `universal-test`, `windows-exe-release`.
 - **Zero-Token Lifecycle Hooks (`hooks/`)**:
   - `safety-guard.mjs` (`PreToolUse`): hard-denies edits to `access-policy.toml` or `discord-bot/.env`, and forces confirmation (`force_ask`) on `git push`, `finish-push push`, `install-tools --build`, destructive Git ops, and EXE builders.
   - `long-work-ping.mjs` (`PreInvocation` + `Stop`): pings Discord when a turn exceeds the threshold (default `120s`), failing silently if offline.
