@@ -11,6 +11,8 @@ A modular quality-of-life toolkit for AI-assisted development with **Antigravity
 
 ```text
 Vibemaxxer/
+├── .gitignore
+├── .env.example                              # Template for local gitignored .env (keys, SSH key paths, local dirs)
 ├── README.md                                 # Overview & quick start (this file)
 ├── AGENTS.md                                 # Compact workspace agent instructions
 ├── docs/
@@ -144,5 +146,5 @@ ant .\scripts\install-tools.mjs install
 ## Privacy & Security Hygiene
 
 - No personal usernames, real paths, emails, Discord IDs, or API tokens are tracked in this repository.
-- Secrets (`.env`) and live access policies (`access-policy.toml`) are gitignored and hard-blocked from agent edits by `safety-guard.mjs`.
+- Secrets (`.env`) and live access policies (`access-policy.toml`) are gitignored and hard-blocked from agent edits by `safety-guard.mjs`. Copy `.env.example` to `.env` for local SSH key locations, API tokens, and workspace paths.
 - Local bridges bind strictly to `127.0.0.1`; MCP tokens are stored as SHA-256 hashes in SQLite.

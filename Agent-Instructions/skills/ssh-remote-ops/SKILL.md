@@ -18,7 +18,7 @@ description: >-
 - **Confirm with the user** before destructive remote ops: `rm -rf` on live dirs, stopping/deleting active services, overwriting `.env` or `*.db`, rebooting, or replacing whatever currently owns a public port.
 
 ## 2. Non-Interactive SSH from Windows PowerShell 5.1
-Read connection details from environment variables or a local gitignored config file (`<HOST>`, `<PORT>`, `<USER>`, `<KEY_PATH>`). Base64-encode multiline Bash scripts locally so PowerShell 5.1 quoting never breaks remote Bash syntax:
+Read connection details from the active project's `.env`, `%USERPROFILE%\Downloads\Vibecode-QOL\.env` (`SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_KEY_PATH`, `SSH_CONFIG_JSON`), or a local gitignored config file — never print their values. Base64-encode multiline Bash scripts locally so PowerShell 5.1 quoting never breaks remote Bash syntax:
 
 ```powershell
 $script = @'
