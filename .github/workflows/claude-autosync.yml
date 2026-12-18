@@ -1,0 +1,83 @@
+# Keeps the `claude` branch in sync with `main`.
+#
+# Every push to `main` (plus a daily safety run and a manual button) merges
+# `main` into `claude`, runs the Claude adapter tests against the merged
+# result, and pushes. The `claude` branch only ADDS files (claude/, CLAUDE.md,
+# this workflow), so merges are conflict-free in practice. If a merge ever
+# conflicts or the adapter tests fail, nothing is pushed and the run fails
+# with a summary so the owner gets a notification.
+#
+# NOTE: GitHub only runs `push`/`schedule` triggers from the workflow file on
+# the DEFAULT branch, so this file must also exist on `main`.
+
+name: Claude autosync
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: claude-autosync
+  cancel-in-progress: false
+
+env:
+  SYNC_BRANCH: claude
+  SOURCE_BRANCH: main
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Merge main into claude
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git ls-remote --exit-code --heads origin "$SYNC_BRANCH" >/dev/null; then
+            echo "Branch '$SYNC_BRANCH' does not exist yet; nothing to sync." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout -B "$SYNC_BRANCH" "origin/$SYNC_BRANCH"
+          if git merge-base --is-ancestor "origin/$SOURCE_BRANCH" HEAD; then
+            echo "'$SYNC_BRANCH' already contains '$SOURCE_BRANCH'." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git merge --no-edit -m "chore(claude): autosync $SOURCE_BRANCH into $SYNC_BRANCH" "origin/$SOURCE_BRANCH"; then
+            {
+              echo "### Merge conflict — manual sync needed"
+              echo '```'
+              git diff --name-only --diff-filter=U
+              echo '```'
+              echo "Run locally: \`git checkout $SYNC_BRANCH && git merge $SOURCE_BRANCH\`, resolve, push."
+            } >> "$GITHUB_STEP_SUMMARY"
+            git merge --abort
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Test Claude adapter against merged main
+        if: steps.merge.outputs.skip == 'false'
+        run: node claude/tests/claude_adapter_test.mjs
+
+      - name: Push
+        if: steps.merge.outputs.skip == 'false'
+        run: |
+          git push origin "HEAD:$SYNC_BRANCH"
+          echo "Synced \`$SOURCE_BRANCH\` @ $(git rev-parse --short "origin/$SOURCE_BRANCH") into \`$SYNC_BRANCH\`." >> "$GITHUB_STEP_SUMMARY"
