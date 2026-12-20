@@ -45,6 +45,7 @@ Vibemaxxer/
     ├── antigravity-launcher/                 # Native egui project launcher GUI (LIBRARY | BOT PANEL) & sync CLI
     ├── czkawka-lite/                         # MIT Czkawka duplicate/empty/.bak GUI + read-only agent CLI
     └── local-bot-control-panel/              # Dual-mode Windows Local + Oracle SSH Discord bot panel
+└── website/                                  # 5. vx.numb.dev ANT 17.0 docs site & CI deploy workflow
 ```
 
 ---
@@ -62,7 +63,7 @@ Vibemaxxer/
 
 Source-of-truth configuration deployed into `%USERPROFILE%\.gemini\`. See [Agent-Instructions/README.md](./Agent-Instructions/README.md).
 
-- **16 Universal Rules (`rules/AGENTS.md`)**: Token-optimized (~8.5 KB, well under the 24 KB cap) covering short plain chat replies vs. detailed plans/docs/handoffs, Rule 2 GitHub push + `"work is finished"` ship flow, Rule 3 EXE build gate, ANT JS/TS default, Firefox default, Rule 8 handoffs + `Delete-Request`, Rule 14 session-scoped Discord MCP, Rule 15 pure-black zero-glow UI, and Rule 16 library sync.
+- **16 Universal Rules (`rules/AGENTS.md`)**: Token-optimized (~9.1 KB, well under the 24 KB cap) covering short plain chat replies vs. detailed plans/docs/handoffs, Rule 2 GitHub push + `"work is finished"` ship flow, Rule 3 EXE build gate, ANT JS/TS default, Firefox default, Rule 8 handoffs + `Delete-Request`, Rule 14 session-scoped Discord MCP, Rule 15 pure-black zero-glow UI & clean product copy (no meta-leaks), and Rule 16 library sync.
 - **11 Progressive-Disclosure Skills (`skills/`)**: `ant-js`, `antigravity-library`, `bug-hunt`, `disk-cleanup`, `docs-sync`, `project-bootstrap`, `project-organizer`, `session-handoff`, `ssh-remote-ops` *(WIP)*, `universal-test`, `windows-exe-release`.
 - **Zero-Token Lifecycle Hooks (`hooks/`)**:
   - `safety-guard.mjs` (`PreToolUse`): hard-denies edits to `access-policy.toml` or `discord-bot/.env`, and forces confirmation (`force_ask`) on `git push`, `finish-push push`, `install-tools --build`, destructive Git ops, and EXE builders.
@@ -139,6 +140,18 @@ cargo run --quiet --manifest-path utils\radiant\Cargo.toml -- map .
 # Check installer status / deploy built CLIs (add --build only when explicitly authorized)
 ant .\scripts\install-tools.mjs status
 ant .\scripts\install-tools.mjs install
+```
+
+---
+
+## 5. Documentation Website (`website/` → `vx.numb.dev`)
+
+Pure **ANT 17.0** static documentation site for Vibemaxxer deployed to `https://vx.numb.dev` via `.github/workflows/deploy-vx.yml` (`website/engine/` synced from `Whomper-Comper/numb.dev`). See [website/README.md](./website/README.md).
+
+```powershell
+ant .\website\scripts\build.ts
+ant .\website\scripts\dev.ts
+ant .\website\tests\website_test.mjs
 ```
 
 ---

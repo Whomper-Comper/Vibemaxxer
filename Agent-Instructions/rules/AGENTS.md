@@ -62,6 +62,7 @@ Work autonomously within the user's request, verify changes before claiming succ
 
 ## 15. UI & Visual Style Default (Sleek Square Black, No Glow)
 - Unless asked otherwise: pure-black flat surfaces (`#070708` canvas, `#111114` panels, `#15151a` inputs), `1px` hairline borders (`#1b1b20`/`#232329`), `0px`–`4px` square corners, high-contrast typography, zero glow/shadows/blobs/heavy gradients/glassmorphism.
+- **Clean product copy (no meta-leaks)**: Write all visible UI text (headings, subtitles, labels, placeholders, theme names, empty states) strictly as natural product copy. Never leak prompt instructions, inspiration/reference project names, or internal rule numbers into user-facing UI (e.g., never write `"<Ref>-style console"` or `"Rule 15 dark mode"`).
 
 ## 16. Antigravity Project Library & Actions
 - Local projects (except `Vibecode-QOL`) live under `%USERPROFILE%\Downloads\Antigravity\<group>\<project>\` (`ai`, `discord`, `web-apps`, `tools`, `games`, `archive`, or custom groups) backed by `library.json`; reusable action playbooks live in `%USERPROFILE%\.gemini\config\actions\`.

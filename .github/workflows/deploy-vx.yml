@@ -1,0 +1,73 @@
+name: Deploy vx.numb.dev
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "website/**"
+      - ".github/workflows/deploy-vx.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vx-numb-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ANT runtime
+        run: curl -fsSL https://antjs.org/install.sh | bash
+
+      - name: Build & verify vx.numb.dev
+        run: |
+          export PATH="$HOME/.ant/bin:$PATH"
+          ant website/scripts/build.ts
+          ant website/tests/website_test.mjs
+
+      - name: Pack static archive
+        run: tar -czf /tmp/vx-site.tar.gz -C website/dist .
+
+      - name: Configure SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "Missing DEPLOY_SSH_KEY secret." >&2
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            chmod 644 ~/.ssh/known_hosts
+            echo "SSH_HOST_KEY_CHECK=yes" >> "$GITHUB_ENV"
+          else
+            echo "::warning::DEPLOY_KNOWN_HOSTS secret not set."
+            echo "SSH_HOST_KEY_CHECK=accept-new" >> "$GITHUB_ENV"
+          fi
+
+      - name: Atomic deploy to /opt/numb-dev/sites/vx/
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ]; then
+            echo "Missing DEPLOY_HOST or DEPLOY_USER secret." >&2
+            exit 1
+          fi
+          PORT="${DEPLOY_PORT:-22}"
+          scp -i ~/.ssh/deploy_key -P "$PORT" \
+            -o StrictHostKeyChecking="$SSH_HOST_KEY_CHECK" -o BatchMode=yes \
+            /tmp/vx-site.tar.gz "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/vx-site.tar.gz"
+          ssh -i ~/.ssh/deploy_key -p "$PORT" \
+            -o StrictHostKeyChecking="$SSH_HOST_KEY_CHECK" -o BatchMode=yes \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "sudo bash /opt/numb-dev/bin/deploy-site.sh vx /tmp/vx-site.tar.gz && rm -f /tmp/vx-site.tar.gz"

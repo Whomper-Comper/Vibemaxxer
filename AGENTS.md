@@ -3,7 +3,7 @@
 - **Modifying Vibemaxxer?** Read [docs/TOOLKIT-GUIDE.md](./docs/TOOLKIT-GUIDE.md) first (architecture invariants, checklists, ANT/Windows pitfalls).
 - **Using Vibemaxxer CLIs?** Read [docs/USING-VIBEMAXXER.md](./docs/USING-VIBEMAXXER.md) for fast command & JSON quick-reference.
 
-## Components (11)
+## Components (12)
 
 | Path | Stack | Binaries / Role |
 | :--- | :--- | :--- |
@@ -18,6 +18,7 @@
 | `utils/antigravity-launcher/` | Rust `egui` | `antigravity-library` unified GUI (`LIBRARY \| BOT PANEL`, `--no-default-features` decoupled) + `antigravity-sync` CLI |
 | `utils/czkawka-lite/` | Rust `egui` | MIT Czkawka-adapted duplicate/empty/`.bak` GUI (`czkawka-lite`) + read-only CLI (`czkawka-lite-cli`) |
 | `utils/local-bot-control-panel/` | Rust `egui` | Dual-mode Windows Local + Oracle SSH Discord bot panel (`local-bot-panel` bin + embeddable lib) |
+| `website/` | ANT 17.0 | `vx.numb.dev` FMHY-replica docs site (`engine/` synced from `numb-dev`, `build.ts`, `dev.ts`, `tests/website_test.mjs`) |
 
 ## Non-Negotiable Monorepo Rules
 
@@ -28,4 +29,4 @@
   - Repo-wide: `tesla run . --changed --json` (or `cargo run --quiet --manifest-path .\utils\tesla\Cargo.toml -- run . --changed --json`); full gate: `tesla run . --mode full --strict --json`; hygiene: `tesla hygiene . --json`.
   - Rust CLIs (`tesla`, `radiant`, `pharos`, `magnetar`): `cargo clippy --all-targets -- -D warnings` + `cargo test`.
   - Rust GUIs / bot: `cargo clippy --all-targets` + `cargo test` (+ `cargo check --no-default-features` on `utils/antigravity-launcher`).
-  - ANT suites: `ant .\Agent-Instructions\scripts\sync.mjs --dry-run` + `Agent-Instructions/tests/*_test.mjs` + `Discord-Antigravity-MCP/mcp/test/mcp_test.mjs`.
+  - ANT suites: `ant .\Agent-Instructions\scripts\sync.mjs --dry-run` + `Agent-Instructions/tests/*_test.mjs` + `Discord-Antigravity-MCP/mcp/test/mcp_test.mjs` + `website/tests/website_test.mjs`.

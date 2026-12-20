@@ -17,6 +17,7 @@ data/
 **/data/
 node_modules/
 **/node_modules/
+website/dist/
 *.db
 *.db-shm
 *.db-wal
