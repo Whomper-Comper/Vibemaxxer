@@ -1,10 +1,10 @@
 # Vibemaxxer for Claude Code
 
-The `claude` branch makes Vibemaxxer work with **Claude Code** as well as Antigravity. It is `main` plus a thin adapter layer; nothing on `main` is forked or rewritten, so every update to rules, skills, hooks, actions or tools on `main` reaches Claude Code automatically.
+This folder makes Vibemaxxer work with **Claude Code** as well as Antigravity. It is a thin adapter layer: rules, skills, hooks, actions and tools are not forked, so an update reaches Claude Code the next time you run the sync script.
 
 ## What maps to what
 
-| Vibemaxxer (`main`) | Claude Code | How |
+| Vibemaxxer | Claude Code | How |
 | :--- | :--- | :--- |
 | `Agent-Instructions/rules/AGENTS.md` (16 rules) | `~/.claude/CLAUDE.md` | Managed block that `@`-imports `~/.claude/vibemaxxer/AGENTS.md` + [`CLAUDE-OVERLAY.md`](./rules/CLAUDE-OVERLAY.md) (Antigravity → Claude Code mapping). Your own CLAUDE.md content is kept. |
 | `Agent-Instructions/skills/*` (11 skills) | `~/.claude/skills/*` | Copied as-is (same `SKILL.md` format). |
@@ -13,11 +13,11 @@ The `claude` branch makes Vibemaxxer work with **Claude Code** as well as Antigr
 | `hooks/long-work-ping.mjs` (`PreInvocation` + `Stop`) | `UserPromptSubmit` + `Stop` | Same adapter. |
 | `scripts/finish-push.mjs` | `~/.claude/vibemaxxer/scripts/finish-push.mjs` | Copied. |
 | Discord MCP (`mcp_config.json`) | User-scope MCP in `~/.claude.json` | See below. |
-| Rust CLIs (`tesla`, `radiant`, `pharos`, `magnetar`, …) | Unchanged | Agent-agnostic; install with `scripts/install-tools.mjs` as on `main`. |
+| Rust CLIs (`tesla`, `radiant`, `pharos`, `magnetar`, …) | Unchanged | Agent-agnostic; install with `scripts/install-tools.mjs`. |
 
 ## Install
 
-From the repo root, on the `claude` branch:
+From the repo root:
 
 ```powershell
 ant .\claude\scripts\sync-claude.mjs --dry-run   # preview
@@ -39,17 +39,14 @@ ant .\install.mjs --config "$env:USERPROFILE\.claude.json" --profile default --t
 
 Check with `claude mcp list`. Rule 14 still applies: only use it in Discord sessions.
 
-## Autosync
+## Keeping both agents in sync
 
-[`.github/workflows/claude-autosync.yml`](../.github/workflows/claude-autosync.yml) runs on every push to `main`, daily, and on demand:
+`Agent-Instructions/` and `actions/` are the single source for both agents. After changing them, deploy to each:
 
-1. merges `main` into `claude` (no force-push, history kept),
-2. runs [`claude/tests/claude_adapter_test.mjs`](./tests/claude_adapter_test.mjs) against the merged code (the tests run the real `main` hooks through the adapter, so payload drift is caught),
-3. pushes `claude` only if both pass; otherwise the run fails with a summary and nothing is pushed.
-
-Because this branch only adds files (`CLAUDE.md`, `claude/`, the workflow), merges don't conflict. Keep it that way: change shared files on `main`.
-
-**One-time setup:** GitHub only runs `push`/`schedule` triggers from the default branch, so copy `.github/workflows/claude-autosync.yml` onto `main` too (that single file; it is a no-op for Antigravity users). Repo *Settings → Actions → General → Workflow permissions* must allow **Read and write**.
+```powershell
+ant .\Agent-Instructions\scripts\sync.mjs   # Antigravity (%USERPROFILE%\.gemini)
+ant .\claude\scripts\sync-claude.mjs        # Claude Code (%USERPROFILE%\.claude)
+```
 
 ## Test
 

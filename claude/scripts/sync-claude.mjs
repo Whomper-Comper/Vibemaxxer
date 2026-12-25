@@ -1,7 +1,7 @@
 // Deploys Vibemaxxer's Agent-Instructions + actions into Claude Code (~/.claude).
 //
 // Source of truth stays in Agent-Instructions/ and actions/ (shared with the
-// Antigravity build on `main`); this script only translates and copies.
+// Antigravity sync); this script only translates and copies.
 //
 //   ant claude/scripts/sync-claude.mjs --dry-run
 //   ant claude/scripts/sync-claude.mjs
@@ -13,6 +13,10 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+
+// ANT on Windows returns "/C:/..." from fileURLToPath, which path.resolve turns
+// into "C:\\C:\\..."; import.meta.filename is correct in both ANT and Node.
+const SELF = path.resolve(import.meta.filename ?? fileURLToPath(import.meta.url));
 
 const MARK_START = "<!-- vibemaxxer:start (managed by claude/scripts/sync-claude.mjs) -->";
 const MARK_END = "<!-- vibemaxxer:end -->";
@@ -248,5 +252,6 @@ function main() {
   console.log("Sync complete. Start a new Claude Code session to load rules, skills, commands and hooks.");
 }
 
-const isEntry = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const samePath = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+const isEntry = process.argv[1] && samePath(path.resolve(process.argv[1]), SELF);
 if (isEntry) main();

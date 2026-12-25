@@ -1,10 +1,10 @@
 // Claude Code <-> Antigravity hook adapter.
 //
 // Claude Code sends a different JSON payload to hooks than Antigravity does.
-// Instead of forking the hook logic (which would drift from `main`), this
+// Instead of forking the hook logic (which would drift), this
 // adapter translates the Claude Code payload into the Antigravity shape, runs
 // the ORIGINAL hook from Agent-Instructions/hooks/, and translates its answer
-// back. Any change to the hooks on `main` is picked up automatically.
+// back. Hook changes are picked up on the next sync-claude run.
 //
 // Usage (wired by claude/scripts/sync-claude.mjs into ~/.claude/settings.json):
 //   ant claude-hook-adapter.mjs safety-guard     (PreToolUse)
@@ -16,6 +16,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+
+// ANT on Windows returns "/C:/..." from fileURLToPath, which path.resolve turns
+// into "C:\\C:\\..."; import.meta.filename is correct in both ANT and Node.
+const SELF = path.resolve(import.meta.filename ?? fileURLToPath(import.meta.url));
 
 const HOOKS = new Set(["safety-guard", "long-work-ping"]);
 
@@ -106,14 +110,15 @@ function main() {
   const raw = fs.readFileSync(0, "utf8").trim();
   if (!raw) process.exit(0);
   const payload = JSON.parse(raw);
-  const adapterDir = path.dirname(fileURLToPath(import.meta.url));
+  const adapterDir = path.dirname(SELF);
   const script = resolveHookScript(hook, adapterDir);
   if (!script) process.exit(0);
   const out = toClaudeOutput(hook, runOriginal(script, toAntigravityPayload(hook, payload)));
   if (out) process.stdout.write(JSON.stringify(out) + "\n");
 }
 
-const isEntry = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const samePath = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+const isEntry = process.argv[1] && samePath(path.resolve(process.argv[1]), SELF);
 if (isEntry) {
   try {
     main();

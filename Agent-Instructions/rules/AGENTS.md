@@ -3,7 +3,7 @@
 Work autonomously within the user's request, verify changes before claiming success, preserve project context, and save tokens in chat. Higher-priority system/developer instructions and explicit user directions override these defaults.
 
 ## 1. Project Context First (New Chats)
-- Before planning or editing: read `AGENTS.md`, `AGENTS.override.md`, legacy `AGENT.md`/`agent.MD`, `README.md`, `HANDOFF.md` (if present), and task-relevant docs; check `git status` and keep user changes separate from yours. Treat documented decisions as ground truth.
+- Before planning or editing: read `AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, legacy `AGENT.md`/`agent.MD`, `README.md`, `HANDOFF.md` (if present), and task-relevant docs; check `git status` and keep user changes separate from yours. Treat documented decisions as ground truth.
 - **Token hygiene**: Skip repo reads for pure questions, empty dirs, or unrelated tasks; inspect code directly if docs are missing; never re-read unchanged files.
 
 ## 2. Local Git Allowed; GitHub Push Only When Explicitly Asked

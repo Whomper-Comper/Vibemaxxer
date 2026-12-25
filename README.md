@@ -1,6 +1,6 @@
 # Vibemaxxer
 
-A modular quality-of-life toolkit for AI-assisted development with **Antigravity**, **ANT (`antjs.org`)**, **Rust**, and **Discord**. Designed for fast workflows, low token overhead, hard safety guardrails, and zero-glow pure-black native tooling.
+A modular quality-of-life toolkit for AI-assisted development with **Antigravity**, **Claude Code**, **ANT (`antjs.org`)**, **Rust**, and **Discord**. Designed for fast workflows, low token overhead, hard safety guardrails, and zero-glow pure-black native tooling.
 
 - **For AI agents using Vibemaxxer**: [docs/USING-VIBEMAXXER.md](./docs/USING-VIBEMAXXER.md)
 - **For AI agents & maintainers modifying Vibemaxxer**: [docs/TOOLKIT-GUIDE.md](./docs/TOOLKIT-GUIDE.md)
@@ -15,6 +15,7 @@ Vibemaxxer/
 ├── .env.example                              # Template for local gitignored .env (keys, SSH key paths, local dirs)
 ├── README.md                                 # Overview & quick start (this file)
 ├── AGENTS.md                                 # Compact workspace agent instructions
+├── CLAUDE.md                                 # Claude Code entry point (imports AGENTS.md)
 ├── docs/
 │   ├── USING-VIBEMAXXER.md                   # Operational CLI & workflow manual for agent users
 │   └── TOOLKIT-GUIDE.md                      # Architecture & extension guide for maintainers
@@ -30,6 +31,7 @@ Vibemaxxer/
 │   ├── organize-project.md                   # Single-project layout, docs & Delete-Request cleanup
 │   ├── clean-computer-and-antigravity.md     # Windows/dev caches, surgical Rust target & ~/.gemini cleanup
 │   └── duplicate-and-tidiness-audit.md       # Read-only Czkawka duplicate, empty & .bak audit
+├── claude/                                   # Claude Code adapter (same rules, skills, hooks & actions → ~/.claude)
 ├── scripts/
 │   └── install-tools.mjs                     # Installer — deploys CLI EXEs + finish-push.cmd to User PATH
 ├── Discord-Antigravity-MCP/                  # 3. Discord bot, GitHub feed, Web UI/Activity & MCP
@@ -70,6 +72,8 @@ Source-of-truth configuration deployed into `%USERPROFILE%\.gemini\`. See [Agent
   - `long-work-ping.mjs` (`PreInvocation` + `Stop`): pings Discord when a turn exceeds the threshold (default `120s`), failing silently if offline.
 
 ### Deploy to `~/.gemini/`
+
+For Claude Code (`~/.claude`), see [claude/README.md](./claude/README.md).
 
 ```powershell
 ant .\Agent-Instructions\scripts\sync.mjs --dry-run

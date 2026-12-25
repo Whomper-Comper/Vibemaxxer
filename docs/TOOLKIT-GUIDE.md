@@ -8,7 +8,7 @@ Architectural blueprint and maintenance manual for AI agents modifying, debuggin
 
 ## 1. Component Architecture & Ownership Map
 
-Vibemaxxer is organized into **4 top-level areas** comprising **11 maintained components** (down from 16 after consolidating 9 CLIs into 4 cohesive crates):
+Vibemaxxer is organized into **5 top-level areas** comprising **12 maintained components** (down from 16 after consolidating 9 CLIs into 4 cohesive crates):
 
 | # | Component Path | Runtime / Stack | Binary / Entrypoint | Role |
 | :-: | :--- | :--- | :--- | :--- |
@@ -23,12 +23,14 @@ Vibemaxxer is organized into **4 top-level areas** comprising **11 maintained co
 | 9 | `utils/antigravity-launcher/` | Rust 2024 (`egui`/`eframe`) | `antigravity-library`, `antigravity-sync` | Unified pure-black project launcher GUI (`LIBRARY \| BOT PANEL`) & `library.json` sync CLI |
 | 10 | `utils/czkawka-lite/` | Rust 2024 (`egui` + `blake3`) | `czkawka-lite`, `czkawka-lite-cli` | Cut-down MIT Czkawka duplicate/empty/`.bak` GUI + strictly read-only agent CLI |
 | 11 | `utils/local-bot-control-panel/` | Rust 2024 (`egui` lib + bin) | `local-bot-panel` + `local_bot_control_panel` lib | Dual-mode Windows Local + Oracle Cloud VM (SSH/PM2) Discord bot panel (also embedded in `antigravity-launcher`) |
+| 12 | `claude/` | ANT 17.0 (`.mjs`) + Markdown | `scripts/sync-claude.mjs`, `hooks/claude-hook-adapter.mjs` | Claude Code adapter: deploys the same rules, skills, hooks and actions to `%USERPROFILE%\.claude\` |
 
 ### How Components Interlock
 
 ```mermaid
 flowchart LR
     AI["Agent-Instructions/ + actions/"] -- "sync.mjs" --> GEM["~/.gemini/"]
+    AI -- "claude/scripts/sync-claude.mjs" --> CL["~/.claude/"]
     PH["utils/pharos"] -- "BLAKE3 sync-status & tokens" --> GEM
     FP["finish-push.mjs"] -- "hygiene & --test" --> TE["utils/tesla"]
     RD["utils/radiant"] -- "path crate (ports)" --> MG["utils/magnetar"]
@@ -120,6 +122,7 @@ When adding a subcommand or (if genuinely distinct) a new `edition = "2024"` cra
 | Runtime / Platform | Verified Pitfall | Required Pattern |
 | :--- | :--- | :--- |
 | **ANT 17.0 (Windows)** | `child_process.spawnSync(..., { cwd })` **ignores `options.cwd`** and runs in parent `process.cwd()`. | Always pass explicit directory args (`git -C <dir>`, `--repo <dir>`, `gh ... -R owner/repo`). |
+| **ANT (Windows)** | `fileURLToPath(import.meta.url)` returns `/C:/...`; `path.resolve` turns it into `C:\C:\...`, so entry-point checks silently fail. | Use `import.meta.filename` or `process.argv[1]`. |
 | **ANT 17.0** | No built-in `node:test`, `ant:test`, `node:sqlite`, `ant:sqlite`; importing `ant:internal/pkg` runs the CLI. | Write tests with `node:assert/strict` in `tests/*_test.mjs`. |
 | **PowerShell 5.1** | Mangles complex quotes in multiline `ant -e "..."` and `CreateProcess` `-Command` args; no `&&`/`||`. | Use script files (`ant script.mjs`), `-EncodedCommand` (UTF-16LE Base64), repeatable `--bullet` flags, and `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`. |
 | **Git on Windows** | `git status --porcelain` lines start with a space (`" M file"`); `.trim()` on full stdout corrupts line 0; non-ASCII paths octal-escape. | Split lines without trimming stdout first; pass `-c core.quotepath=false`; normalize drive-letter casing. |

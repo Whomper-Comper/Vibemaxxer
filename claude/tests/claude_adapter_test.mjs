@@ -1,6 +1,6 @@
 // Tests for the Claude Code adapter layer (hooks adapter + sync-claude.mjs).
 // Runs the ORIGINAL Agent-Instructions hooks through the adapter, so it also
-// catches drift between `main` and the `claude` branch after an autosync.
+// catches drift between the shared hooks and the Claude Code adapter.
 //
 //   ant claude/tests/claude_adapter_test.mjs      (or: node claude/tests/claude_adapter_test.mjs)
 
@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
+const here = path.dirname(path.resolve(import.meta.filename ?? fileURLToPath(import.meta.url)));
 const repoRoot = path.resolve(here, "..", "..");
 const adapter = path.join(repoRoot, "claude", "hooks", "claude-hook-adapter.mjs");
 const syncScript = path.join(repoRoot, "claude", "scripts", "sync-claude.mjs");
