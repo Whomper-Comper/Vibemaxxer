@@ -100,7 +100,7 @@ pub fn relocate_with(
 
     fs::rename(&from, &to).with_context(|| {
         format!(
-            "Could not rename {} to {}. A program may have the folder open, or the new path is on another drive",
+            "Could not rename {} to {}. A program may have it or a folder inside it open (often a File Explorer window), or the new path is on another drive",
             from.display(),
             to.display()
         )

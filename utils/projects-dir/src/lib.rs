@@ -29,7 +29,32 @@ fn from_env_with(env: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
         .iter()
         .filter_map(|name| env(name))
         .find(|v| !v.to_string_lossy().trim().is_empty())
-        .map(|v| PathBuf::from(v.to_string_lossy().trim()))
+        .map(|v| PathBuf::from(expand(v.to_string_lossy().trim(), env)))
+}
+
+/// Replaces `%NAME%` as Windows does. Values read from a `.env` file still contain it.
+/// Unknown names stay as they are.
+fn expand(value: &str, env: &dyn Fn(&str) -> Option<OsString>) -> String {
+    let mut out = String::new();
+    let mut rest = value;
+    while let Some(start) = rest.find('%') {
+        let after = &rest[start + 1..];
+        let known = after
+            .find('%')
+            .and_then(|end| Some((end, env(&after[..end]).filter(|_| end > 0)?)));
+        out.push_str(&rest[..start]);
+        match known {
+            Some((end, v)) => {
+                out.push_str(&v.to_string_lossy());
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out + rest
 }
 
 fn resolve(env: &dyn Fn(&str) -> Option<OsString>) -> PathBuf {
@@ -74,6 +99,25 @@ mod tests {
             lookup(&[home, ("VIBEMAXXER_PROJECTS_DIR", "  "), old]),
             PathBuf::from("D:/old")
         );
+    }
+
+    #[test]
+    fn percent_variables_from_env_files_are_expanded() {
+        let home = ("USERPROFILE", "C:/Users/testuser");
+        for (value, want) in [
+            (
+                "%USERPROFILE%/Downloads/Projects",
+                "C:/Users/testuser/Downloads/Projects",
+            ),
+            ("D:/100%/x", "D:/100%/x"),
+            ("%NOPE%/%USERPROFILE%", "%NOPE%/C:/Users/testuser"),
+            ("%%", "%%"),
+        ] {
+            assert_eq!(
+                lookup(&[home, ("VIBEMAXXER_PROJECTS_DIR", value)]),
+                PathBuf::from(want)
+            );
+        }
     }
 
     #[test]
