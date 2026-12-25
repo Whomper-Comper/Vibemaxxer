@@ -41,6 +41,7 @@ Automatic guards: blocks secrets/policy files, runs prebuilt `tesla hygiene` (ne
 - Never force-remove dirty/unpushed worktrees (`cleanup_audit.worktrees.skipped`) — list them in a `Delete-Request`. Never delete tracked files or `target/release/*.exe`.
 
 ## 5. Closing Prompt & `"work is finished"` Flow
-- End every completed plan/implementation reply with a standalone paragraph:
+- **Docs-only exception**: Pure documentation edits (`*.md`, `docs/`, `README.md`, `AGENTS.md`, changelogs — no code/config/script/binary changes) do **not** require asking for GitHub push permission; push directly via `finish-push.mjs` and skip the closing prompt below.
+- End every completed non-doc plan/implementation reply with a standalone paragraph:
   > **Ready to ship?** Want me to push these changes to GitHub, build the final release `.exe` *(if applicable)*, or both? *(Reply **"work is finished"** to build the final `.exe`, push to GitHub, auto-clean surgical build caches, and ask before clearing logs/worktrees.)*
 - On **`"work is finished"`**: (1) run `windows-exe-release` to build & smoke-test release `.exe` if applicable, (2) sync docs and run `finish-push.mjs push --clean-builds --title "..." --bullet "..." --json`, (3) report results and still ask before clearing logs or worktrees.

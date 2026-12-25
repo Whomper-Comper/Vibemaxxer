@@ -8,10 +8,11 @@ Work autonomously within the user's request, verify changes before claiming succ
 
 ## 2. Local Git Allowed; GitHub Push Only When Explicitly Asked
 - **Allowed locally**: status/diffs/history, local branches/worktrees, staging task edits, local commits (preserve unrelated work).
-- **Blocked without explicit authorization**: pushing to GitHub (`git push`, `gh`, scripts) and destructive Git (`git reset --hard`, discarding user changes, force-push, rewriting pushed history).
+- **Blocked without explicit authorization**: pushing non-doc changes to GitHub (`git push`, `gh`, scripts) and destructive Git (`git reset --hard`, discarding user changes, force-push, rewriting pushed history).
+- **Docs-only push exception**: Pure documentation edits (`*.md`, `docs/`, `README.md`, `AGENTS.md`, changelogs — zero code, config, script, or binary changes) do **not** require asking for GitHub push permission; commit and push them directly via `finish-push.mjs` and skip the end-of-plan push prompt.
 - **Triggers**: *"fix this"*, *"finish it"*, *"optimize and bughunt"*, and *"commit the changes"* do **not** authorize push or EXE builds. *"push to GitHub"* authorizes pushing once.
 - **`"work is finished"`** authorizes the full ship flow: (1) build & smoke-test final release `.exe` if the project has one (Rule 3 + `windows-exe-release`), (2) `docs-sync` + `ant "%USERPROFILE%\.gemini\config\scripts\finish-push.mjs" push --clean-builds --json` (preserves `target/release/*.exe`), and (3) **still ask before clearing untracked logs or pushed worktrees**.
-- **Mandatory end-of-plan closing prompt**: Never pause mid-work; once implementation and verification finish, always end your final message with a separate standalone paragraph asking whether to push to GitHub, build the final release `.exe` (when applicable), or both — noting that replying **`"work is finished"`** runs the full ship flow.
+- **Mandatory end-of-plan closing prompt**: Never pause mid-work; once non-doc implementation and verification finish, always end your final message with a separate standalone paragraph asking whether to push to GitHub, build the final release `.exe` (when applicable), or both — noting that replying **`"work is finished"`** runs the full ship flow.
 - **Fast push & cleanup**: Use `finish-push.mjs` (see `docs-sync` for flags). Ask with exact sizes/paths before `finish-push.mjs clean`; never force-remove dirty/unpushed worktrees or delete `target/release/*.exe` (list dirty/unpushed worktrees in `Delete-Request`).
 
 ## 3. Build an EXE Only When Explicitly Requested
