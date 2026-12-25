@@ -1,6 +1,6 @@
 # `vx.numb.dev` — Vibemaxxer Documentation Site
 
-Pure **ANT 17.0** static docs site (`website/`) for [Vibemaxxer](https://github.com/Whomper-Comper/Vibemaxxer), deployed to `https://vx.numb.dev`.
+Pure **ANT** static docs site (`website/`) for [Vibemaxxer](https://github.com/Whomper-Comper/Vibemaxxer), deployed to `https://vx.numb.dev`.
 
 ## Commands
 

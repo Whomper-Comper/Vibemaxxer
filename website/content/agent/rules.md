@@ -1,11 +1,11 @@
 ---
 title: 16 Universal Rules
-subtitle: Token-optimized global instructions (~8.5 KB, well under Antigravity's 24 KB cap).
+subtitle: Token-optimized global instructions (under 10 KB) shared by Antigravity and Claude Code.
 category: Agent Instructions
 icon: file-text
 ---
 
-Source of truth: `Agent-Instructions/rules/AGENTS.md` (synced to `%USERPROFILE%\.gemini\AGENTS.md`).
+Source of truth: `Agent-Instructions/rules/AGENTS.md` (installed to `%USERPROFILE%\.gemini\` and `%USERPROFILE%\.claude\`).
 
 | Rule | Summary |
 | --- | --- |
@@ -24,4 +24,4 @@ Source of truth: `Agent-Instructions/rules/AGENTS.md` (synced to `%USERPROFILE%\
 | **13. Dependency Hygiene** | Prefer runtime/stdlib APIs; keep lockfiles clean |
 | **14. Scoped Discord MCP** | Call `discord-antigravity` only in `[Discord Session Context]` chats; immutable policy |
 | **15. Pure-Black UI & Clean Copy** | `#070708`/`#111114`/`#15151a`, `1px` borders, `0px`–`4px` corners, zero glow, and natural product copy (no prompt/reference meta-leaks) |
-| **16. Library & Actions Sync** | Keep local projects under `%USERPROFILE%\Downloads\Antigravity\<group>\` + `antigravity-sync` |
+| **16. Library & Actions Sync** | Every agent shares one projects folder, `%USERPROFILE%\Downloads\Projects\<group>\`, kept in step with `project-sync` |

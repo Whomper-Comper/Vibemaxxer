@@ -5,14 +5,14 @@ category: Agent Instructions
 icon: sparkles
 ---
 
-Located in `Agent-Instructions/skills/` and synced to `%USERPROFILE%\.gemini\config\skills\`:
+Located in `Agent-Instructions/skills/` and installed for Antigravity (`%USERPROFILE%\.gemini\config\skills\`) and Claude Code (`%USERPROFILE%\.claude\skills\`):
 
 | Skill | Status | Purpose |
 | --- | --- | --- |
 | `ant-js` | Stable | ANT JS/TS runtime CLI, APIs, packages & Windows pitfalls |
-| `antigravity-library` | Stable | `library.json` sync & routing full workspace unification |
+| `project-library` | Stable | `library.json` sync & routing full workspace unification |
 | `bug-hunt` | Stable | Structured local audit & optimization playbook for `"optimize and bughunt"` |
-| `disk-cleanup` | Stable | Surgical Windows/dev/`~/.gemini` cleanup (Magnetar) & duplicate audits |
+| `disk-cleanup` | Stable | Surgical Windows/dev/agent data cleanup (Magnetar) & duplicate audits |
 | `docs-sync` | Stable | Pre-push `README.md`/`AGENTS.md` sync & `finish-push.mjs` workflow |
 | `project-bootstrap` | Stable | Clean new repo scaffold (ANT JS/TS or Python) |
 | `project-organizer` | Stable | Single-project reorganization (`git mv`, docs, `Delete-Request`) |

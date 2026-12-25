@@ -1,9 +1,9 @@
 ---
 title: Vibemaxxer — Docs (vx.numb.dev)
-description: Quality-of-life monorepo for AI-assisted development with Antigravity, ANT JS/TS, Rust, and Discord.
+description: Quality-of-life monorepo for AI-assisted development with Antigravity, Claude Code, ANT JS/TS, Rust, and Discord.
 layout: home
 category: Overview
-badge: "11 components · 4 Rust CLIs · ANT 17.0 docs"
+badge: "13 components · 4 Rust CLIs · Antigravity + Claude Code"
 badgeLink: /guide/architecture
 hero:
   name: Vibemaxxer
@@ -24,7 +24,7 @@ hero:
       link: https://github.com/Whomper-Comper/Vibemaxxer
       theme: alt
       external: true
-featuresTitle: Browse all 11 components
+featuresTitle: Browse the components
 features:
   - title: Tesla
     details: Universal multi-stack test runner, static hygiene scanner, Rule 3 EXE guard & log compactor.
@@ -37,7 +37,7 @@ features:
     icon: radar
     color: "#38bdf8"
   - title: Pharos
-    details: Read-only .env key diff, BLAKE3 ~/.gemini sync check, doctor & prompt/MCP token auditor.
+    details: Read-only .env key diff, sync check for each agent, doctor & prompt token auditor.
     link: /cli/pharos
     icon: search
     color: "#facc15"
@@ -71,8 +71,8 @@ features:
     link: /discord-mcp/
     icon: discord
     color: "#818cf8"
-  - title: Antigravity Launcher
-    details: Unified pure-black egui GUI (LIBRARY | BOT PANEL) and antigravity-sync manifest CLI.
+  - title: Project Library
+    details: Unified pure-black egui GUI (LIBRARY | BOT PANEL) and project-sync manifest CLI.
     link: /gui/launcher
     icon: folder-tree
     color: "#7bc5e4"

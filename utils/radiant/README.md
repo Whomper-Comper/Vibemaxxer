@@ -12,7 +12,7 @@ radiant map . --json
 # Compact summary of staged, unstaged, untracked, and unpushed Git changes
 radiant diff . --json
 
-# Parallel multi-repo watch across Vibecode-QOL & Downloads\Antigravity
+# Parallel multi-repo watch across Vibecode-QOL & the projects folder
 radiant watch --only-alerts --json
 radiant watch --with-sizes
 

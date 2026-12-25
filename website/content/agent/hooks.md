@@ -5,7 +5,7 @@ category: Agent Instructions
 icon: lock
 ---
 
-Located in `Agent-Instructions/hooks/` and invoked via `%USERPROFILE%\.ant\bin\ant.exe`. Always emit strictly one JSON object to `stdout` and fail open on malformed stdin or offline bridges.
+Located in `Agent-Instructions/hooks/`, installed to `%USERPROFILE%\.vibemaxxer\hooks\` for every agent, and invoked via `%USERPROFILE%\.ant\bin\ant.exe`. Always emit strictly one JSON object to `stdout` and fail open on malformed stdin or offline bridges.
 
 ## `safety-guard.mjs` (`PreToolUse`)
 
@@ -16,3 +16,7 @@ Located in `Agent-Instructions/hooks/` and invoked via `%USERPROFILE%\.ant\bin\a
 
 - Records turn start time on `PreInvocation`.
 - On `Stop`, pings the local Discord bridge (`/api/v1/notify`) when elapsed time exceeds the configured threshold (default `120s`), failing silently if the bridge is offline.
+
+## Claude Code
+
+`claude-hook-adapter.mjs` calls the same two hooks in one process. A flagged command becomes a permission prompt, an edit to a protected file is blocked, and Claude Code's own permissions still apply to everything else. If the guard cannot load, it asks instead of staying silent.

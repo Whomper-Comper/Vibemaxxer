@@ -2,7 +2,7 @@
 
 Pure-Rust native Windows Discord bot dashboard (`egui`/`eframe 0.38`) supporting **both** local Windows bots and remote Oracle Cloud Linux VM bots (SSH/SCP/PM2) in one sleek, flat, pure-black zero-glow UI.
 
-It can be run **standalone** (`local-bot-panel.exe`) or embedded directly inside **Antigravity Library** (`utils/antigravity-launcher`) as a unified `LIBRARY | BOT PANEL` workspace.
+It can be run **standalone** (`local-bot-panel.exe`) or embedded directly inside **Project Library** (`utils/project-library`) as a unified `LIBRARY | BOT PANEL` workspace.
 
 ## Features
 
@@ -14,16 +14,16 @@ It can be run **standalone** (`local-bot-panel.exe`) or embedded directly inside
   - Filter the sidebar fleet by **`ALL | LOCAL | ORACLE SSH`**, or click **`⇄ SWITCH TO ORACLE SSH`** / **`⇄ SWITCH TO LOCAL`** in the header/sidebar to flip any bot between Windows local execution and Oracle VM SSH/PM2 management.
 - **One-Click Imports & Migration**:
   - Automatically migrates legacy `OracleDiscordBotControlPanel` v1/v2 `config.json` to v3 (creating a one-time `.pre-v3.bak` backup).
-  - One-click **Import from `library.json`** discovers Discord bots from `%USERPROFILE%\Downloads\Antigravity\library.json` (skipping browser extensions and archived items).
+  - One-click **Import from `library.json`** discovers Discord bots from `%USERPROFILE%\Downloads\Projects\library.json` (skipping browser extensions and archived items).
   - One-click **Import from Oracle `config.json`** (or CLI `--import-oracle <PATH> --headless`) merges existing remote Oracle VM profiles and SSH/GitHub settings non-destructively.
-- **Embeddable Library Crate**: Exposes `BotPanelState` (`show_embedded`, `poll`, `select_or_import_library_bot`, `running_local_count`, `stop_all_local`) so `antigravity-launcher` integrates it natively while keeping both apps independently runnable.
+- **Embeddable Library Crate**: Exposes `BotPanelState` (`show_embedded`, `poll`, `select_or_import_library_bot`, `running_local_count`, `stop_all_local`) so `project-library` integrates it natively while keeping both apps independently runnable.
 
 ## Configuration Resolution Order
 
 `bot-panel-config.json` (gitignored, local secrets only) is resolved in this order:
 1. `--config <PATH>` CLI flag
 2. `BOT_PANEL_CONFIG` environment variable
-3. `<AntigravityRoot>\bot-panel-config.json` (when running inside or near an Antigravity Library root containing `library.json`)
+3. `<ProjectsFolder>\bot-panel-config.json` (when running inside or near a projects folder containing `library.json`)
 4. `bot-panel-config.json` beside the executable
 
 See [`config.example.json`](./config.example.json) for the sanitized v3 schema.
@@ -41,8 +41,8 @@ cargo test
 cargo build --release
 
 # Launch standalone GUI
-.\target\release\local-bot-panel.exe
-.\target\release\local-bot-panel.exe --config "%USERPROFILE%\Downloads\Antigravity\bot-panel-config.json"
+..\target\release\local-bot-panel.exe
+..\target\release\local-bot-panel.exe --config "%USERPROFILE%\Downloads\Projects\bot-panel-config.json"
 ```
 
 ## Security & Privacy

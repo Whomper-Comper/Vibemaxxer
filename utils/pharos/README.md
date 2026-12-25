@@ -1,6 +1,6 @@
 # Pharos
 
-100% read-only pure-Rust diagnostics CLI for `.env` key diffing, BLAKE3 `~/.gemini` sync-drift checks, toolchain/MCP/`.venv` health, and Antigravity token auditing.
+100% read-only pure-Rust diagnostics CLI for `.env` key diffing, sync checks for each coding agent, toolchain/MCP/`.venv` health, and prompt token auditing.
 
 ## Commands
 
@@ -8,14 +8,15 @@
 # Secret-safe .env vs .env.example key diff (never prints or stores values)
 pharos env . --json
 
-# BLAKE3 hash comparison between Agent-Instructions/ + actions/ and ~/.gemini/
+# Compare this repository with what is installed (default: every agent found)
 pharos sync-status --json
+pharos sync-status --agent claude
 
-# Toolchain, Git noreply email, mcp_config.json path, and .venv health check
+# Toolchain, Git noreply email, MCP server paths (Antigravity and Claude Code), and .venv health check
 pharos doctor . --json
 pharos doctor . --scan-library --json
 
-# Antigravity per-turn prompt overhead, skill headers, MCP caches & brain audit
+# What each agent loads into every conversation, and its cost
 pharos tokens .
 pharos tokens . --json
 ```

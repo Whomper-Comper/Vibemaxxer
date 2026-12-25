@@ -19,8 +19,9 @@ icon: wrench
 
 | Runtime | Verified Pitfall | Required Pattern |
 | --- | --- | --- |
-| **ANT 17.0 (Windows)** | `spawnSync(..., { cwd })` ignores `options.cwd` | Pass explicit path args (`git -C <dir>`, `--repo <dir>`) |
-| **ANT 17.0** | No `node:test`, `ant:test`, `node:sqlite`, or `ant:sqlite` | Use `node:assert/strict` in `tests/*_test.mjs` |
+| **ANT before 18.x (Windows)** | `spawnSync(..., { cwd })` ignores `options.cwd` | Pass explicit path args (`git -C <dir>`, `--repo <dir>`) |
+| **ANT 18.1 (Windows)** | `pathToFileURL` is unusable; `renameSync` fails if the target exists | Relative imports; write or remove the target first |
+| **ANT** | No `node:test`, `ant:test`, or `ant:sqlite` | Use `node:assert/strict` in `tests/*_test.mjs` |
 | **PowerShell 5.1** | Mangles quotes in multiline `ant -e`; no `&&`/`||` | Write `.mjs`/`.ts` scripts; use `;` + `$LASTEXITCODE` |
 | **Git on Windows** | `git status --porcelain` lines start with a space | Split lines without calling `.trim()` on full stdout |
 | **Windows NTFS** | Compatibility junctions cause infinite recursion | Check `FILE_ATTRIBUTE_REPARSE_POINT (0x0400)` before descending |

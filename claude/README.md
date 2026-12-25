@@ -1,32 +1,34 @@
 # Vibemaxxer for Claude Code
 
-This folder makes Vibemaxxer work with **Claude Code** as well as Antigravity. It is a thin adapter layer: rules, skills, hooks, actions and tools are not forked, so an update reaches Claude Code the next time you run the sync script.
+Claude Code and Antigravity use the same rules, skills, hooks, playbooks, tools and projects folder. This folder holds only what Claude Code needs on top: a hook adapter, a short list of differences, and their tests.
 
-## What maps to what
+## What goes where
 
 | Vibemaxxer | Claude Code | How |
 | :--- | :--- | :--- |
-| `Agent-Instructions/rules/AGENTS.md` (16 rules) | `~/.claude/CLAUDE.md` | Managed block that `@`-imports `~/.claude/vibemaxxer/AGENTS.md` + [`CLAUDE-OVERLAY.md`](./rules/CLAUDE-OVERLAY.md) (Antigravity → Claude Code mapping). Your own CLAUDE.md content is kept. |
-| `Agent-Instructions/skills/*` (11 skills) | `~/.claude/skills/*` | Copied as-is (same `SKILL.md` format). |
-| `actions/*.md` (4 playbooks) | `/vm-<action>` slash commands | `~/.claude/commands/vm-*.md`, each pointing at the playbook copy. |
-| `hooks/safety-guard.mjs` (`PreToolUse`) | `PreToolUse` on `Bash\|PowerShell\|Write\|Edit\|MultiEdit\|NotebookEdit` | [`claude-hook-adapter.mjs`](./hooks/claude-hook-adapter.mjs) translates payloads and runs the **original** hook. `force_ask` → permission prompt, `deny` → blocked, `allow` → no opinion (Claude Code's own permissions still apply). |
-| `hooks/long-work-ping.mjs` (`PreInvocation` + `Stop`) | `UserPromptSubmit` + `Stop` | Same adapter. |
-| `scripts/finish-push.mjs` | `~/.claude/vibemaxxer/scripts/finish-push.mjs` | Copied. |
-| Discord MCP (`mcp_config.json`) | User-scope MCP in `~/.claude.json` | See below. |
-| Rust CLIs (`tesla`, `radiant`, `pharos`, `magnetar`, …) | Unchanged | Agent-agnostic; install with `scripts/install-tools.mjs`. |
+| `Agent-Instructions/rules/AGENTS.md` (16 rules) | `~/.claude/CLAUDE.md` | A managed block imports `~/.claude/vibemaxxer/AGENTS.md` and [`CLAUDE-OVERLAY.md`](./rules/CLAUDE-OVERLAY.md). Your own text in CLAUDE.md is kept. |
+| `Agent-Instructions/skills/*` (11 skills) | `~/.claude/skills/*` | Same `SKILL.md` files. |
+| `actions/*.md` (4 playbooks) | `/vm-<action>` commands | `~/.claude/commands/vm-*.md`, each pointing at the shared playbook in `~/.vibemaxxer/actions/`. |
+| `hooks/safety-guard.mjs` | `PreToolUse` on shell and file-editing tools | [`claude-hook-adapter.mjs`](./hooks/claude-hook-adapter.mjs) calls the shared guard. A flagged command becomes a permission prompt and a protected file is blocked; otherwise Claude Code's own permissions decide. If the guard cannot load, it asks. |
+| `hooks/long-work-ping.mjs` | `UserPromptSubmit` + `Stop` | Same adapter. |
+| `scripts/finish-push.mjs`, `scripts/vibemaxxer.mjs` | `~/.vibemaxxer/scripts/` | Shared by all agents. |
+| Discord MCP | User-level MCP in `~/.claude.json` | See below. |
+| Rust CLIs (`tesla`, `radiant`, `pharos`, `magnetar`, …) | Unchanged | Install with `scripts/install-tools.mjs`. |
 
 ## Install
 
 From the repo root:
 
 ```powershell
-ant .\claude\scripts\sync-claude.mjs --dry-run   # preview
-ant .\claude\scripts\sync-claude.mjs             # deploy into %USERPROFILE%\.claude
+ant .\Agent-Instructions\scripts\sync.mjs --dry-run   # preview, every agent found
+ant .\Agent-Instructions\scripts\sync.mjs             # install
 ```
 
-Then start a new Claude Code session. Existing files are backed up to `~/.claude/vibemaxxer-backups/<timestamp>/`. Re-run after every `git pull`.
+Add `--agent claude` to leave Antigravity alone (`claude\scripts\sync-claude.mjs` is a shortcut for that). Then start a new Claude Code session. Changed files are backed up to `~/.claude/vibemaxxer-backups/<timestamp>/` first. Run it again after every `git pull`, or use `vibemaxxer sync` from any folder.
 
-Options: `--no-backup`, `--claude-dir <dir>` (other config dir), `--runtime <path-to-ant.exe>` (defaults to `%USERPROFILE%\.ant\bin\ant.exe`, else `ant` on PATH), `--uninstall` (removes only what this script installed; your own hooks, settings and CLAUDE.md text stay).
+Options: `--no-backup`, `--json`, `--claude-dir <dir>` (other config folder), `--runtime <path-to-ant.exe>` (default `%USERPROFILE%\.ant\bin\ant.exe`, else `ant` on PATH). `--agent claude --uninstall` removes what was installed for Claude Code and keeps your own hooks, settings and CLAUDE.md text; the shared files in `~/.vibemaxxer` stay for other agents.
+
+Check the result with `vibemaxxer status` or `pharos sync-status --agent claude`.
 
 ### Discord MCP
 
@@ -39,17 +41,9 @@ ant .\install.mjs --config "$env:USERPROFILE\.claude.json" --profile default --t
 
 Check with `claude mcp list`. Rule 14 still applies: only use it in Discord sessions.
 
-## Keeping both agents in sync
-
-`Agent-Instructions/` and `actions/` are the single source for both agents. After changing them, deploy to each:
-
-```powershell
-ant .\Agent-Instructions\scripts\sync.mjs   # Antigravity (%USERPROFILE%\.gemini)
-ant .\claude\scripts\sync-claude.mjs        # Claude Code (%USERPROFILE%\.claude)
-```
-
 ## Test
 
 ```powershell
 ant .\claude\tests\claude_adapter_test.mjs
+ant .\Agent-Instructions\tests\sync_test.mjs
 ```

@@ -16,6 +16,12 @@ Crate: `utils/tesla/` (Rust 2024). Auto-detects Rust, ANT JS/TS, Node/pnpm, Pyth
 - ⚡ `tesla roll [file|-] [--budget 80] [--context 2] [--keep-external] [--json]` — strips ANSI/`\r`, folds external stack frames, deduplicates repeated lines into `[×N]`, and extracts error blocks.
 - ⚡ `tesla log-stats [file|-] [--json]` — emits line/error/warning counts and top 10 normalized signatures.
 
+## Fast by Default
+
+- `--changed` tests the changed crates and the crates that depend on them; a docs-only edit at the root runs hygiene alone.
+- ANT, Python and custom checks run beside a single cargo command, and results still print in order.
+- Tests compile under their own, longer limit, so a cold build is not mistaken for a hung test.
+
 ## Safety & Token Contract
 
 - Passing checks omit `output_tail`; failing checks auto-compact stack traces.

@@ -15,7 +15,7 @@
   - Run MCP server: `ant src/server.ts`
   - Test MCP server & installer: `ant test/mcp_test.mjs`
   - Install into Antigravity: `ant install.mjs --profile <id> --token <token>`
-  - Note ANT 17.0 gap: `node:test` and `node:sqlite` are unavailable; write test scripts using `node:assert/strict`.
+  - Note ANT gap: `node:test` is unavailable (`node:sqlite` only since 18.x); write test scripts using `node:assert/strict`.
 - **Web UI (`discord-bot/web/`)**:
   - Embedded into the Rust binary at compile time via `rust-embed` (`#[folder = "web/"]`).
   - Matches `gem_harness` pure-black Antigravity theme (`#070708` canvas, `#111114` chrome, `#15151a` composer, `#2f71e3` blue accent).

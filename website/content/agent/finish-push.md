@@ -5,7 +5,7 @@ category: Agent Instructions
 icon: git-commit
 ---
 
-`finish-push` is a PATH shim for `ant "%USERPROFILE%\.gemini\config\scripts\finish-push.mjs"`.
+`finish-push` is a PATH shim for `ant "%USERPROFILE%\.vibemaxxer\scripts\finish-push.mjs"`.
 
 ## Commands
 

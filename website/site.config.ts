@@ -62,7 +62,7 @@ export const config: SiteConfig = {
     {
       text: "Desktop GUIs & Discord",
       items: [
-        { text: "Antigravity Launcher", link: "/gui/launcher", icon: "folder-tree" },
+        { text: "Project Library", link: "/gui/launcher", icon: "folder-tree" },
         { text: "Czkawka-Lite", link: "/gui/czkawka-lite", icon: "hard-drive" },
         { text: "Bot Control Panel", link: "/gui/bot-panel", icon: "server" },
         { text: "Discord-Antigravity-MCP", link: "/discord-mcp/", icon: "discord" },
