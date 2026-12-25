@@ -221,12 +221,6 @@ fn run_cli() -> Result<bool> {
                     .iter()
                     .any(|s| s.eq_ignore_ascii_case("hygiene"));
 
-            let hygiene_findings = if skip_hygiene {
-                Vec::new()
-            } else {
-                run_hygiene(&root, &config.hygiene)
-            };
-
             let discover_opts = DiscoverOptions {
                 mode,
                 only_stacks: args.only,
@@ -238,16 +232,20 @@ fn run_cli() -> Result<bool> {
             };
             let plan = discover_workspace(&root, &config, &discover_opts, &tools)?;
 
-            let checks = execute_checks(
-                &plan.checks,
-                RunOptions {
-                    verbose: args.verbose,
-                    strict: args.strict,
-                    fail_fast: args.fail_fast,
-                    max_tail_lines: args.max_lines,
-                    max_tail_bytes: DEFAULT_MAX_TAIL_BYTES,
-                },
-            );
+            let run_opts = RunOptions {
+                verbose: args.verbose,
+                strict: args.strict,
+                fail_fast: args.fail_fast,
+                max_tail_lines: args.max_lines,
+                max_tail_bytes: DEFAULT_MAX_TAIL_BYTES,
+            };
+            let (hygiene_findings, checks) = std::thread::scope(|scope| {
+                let hygiene =
+                    (!skip_hygiene).then(|| scope.spawn(|| run_hygiene(&root, &config.hygiene)));
+                let checks = execute_checks(&plan.checks, run_opts);
+                let findings = hygiene.map(|h| h.join().expect("hygiene scan panicked"));
+                (findings.unwrap_or_default(), checks)
+            });
 
             let mut report = RunReport {
                 root: root.to_string_lossy().to_string(),

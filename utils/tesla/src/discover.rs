@@ -1,5 +1,5 @@
 use crate::config::TeslaConfig;
-use crate::model::{CheckKind, CheckSpec, RunMode, StackKind, TargetInfo};
+use crate::model::{CheckKind, CheckSpec, PrepareStep, RunMode, StackKind, TargetInfo};
 use crate::safety::{forbidden_exe_builder_reason, script_body_has_exe_builder};
 use anyhow::Result;
 use serde_json::Value;
@@ -124,6 +124,9 @@ pub fn discover_workspace(
     let mut targets: Vec<TargetInfo> = Vec::new();
     let mut checks: Vec<CheckSpec> = Vec::new();
     let timeout = opts.timeout_override.unwrap_or(config.timeout_secs);
+    let build_timeout = opts
+        .timeout_override
+        .unwrap_or_else(|| config.build_timeout_secs.max(timeout));
 
     for dir in &dirs_to_scan {
         let rel = rel_display(&abs_root, dir);
@@ -147,17 +150,36 @@ pub fn discover_workspace(
         let cargo_toml = dir.join("Cargo.toml");
         if cargo_toml.is_file() && !cargo_workspace_members.contains(dir) {
             let meta = inspect_cargo_toml(&cargo_toml, dir);
-            for member in &meta.workspace_member_dirs {
-                cargo_workspace_members.insert(member.clone());
+            for member in &meta.members {
+                cargo_workspace_members.insert(member.dir.clone());
             }
-            if stack_allowed(StackKind::Rust, &opts.only_stacks) {
-                let mut planned =
-                    build_rust_checks(&rel, dir, &meta, opts.mode, timeout, opts.strict, tools);
+            let selection = match &changed_paths {
+                Some(changed) if meta.is_workspace => {
+                    select_changed_members(&abs_root, &rel, &meta, changed)
+                }
+                _ => MemberSelection::All,
+            };
+            if stack_allowed(StackKind::Rust, &opts.only_stacks)
+                && !matches!(&selection, MemberSelection::Some(names) if names.is_empty())
+            {
+                let mut planned = build_rust_checks(
+                    &rel,
+                    dir,
+                    &meta,
+                    &selection,
+                    opts.mode,
+                    RustLimits {
+                        run_secs: timeout,
+                        build_secs: build_timeout,
+                    },
+                    opts.strict,
+                    tools,
+                );
                 planned.retain(|c| !is_check_skipped(c, &opts.skip_kinds, &config.skip_checks));
                 targets.push(TargetInfo {
                     rel_path: rel.clone(),
                     stack: StackKind::Rust,
-                    details: meta.summary(),
+                    details: meta.summary(&selection),
                     checks_planned: planned.len(),
                 });
                 checks.extend(planned);
@@ -245,6 +267,12 @@ pub fn discover_workspace(
             if !custom.modes.contains(&opts.mode) {
                 continue;
             }
+            if let Some(changed) = &changed_paths
+                && !custom.paths.is_empty()
+                && !custom.paths.iter().any(|p| path_changed(p, changed))
+            {
+                continue;
+            }
             let cwd = match &custom.cwd {
                 Some(sub) if !sub.trim().is_empty() && sub.trim() != "." => abs_root.join(sub),
                 _ => abs_root.clone(),
@@ -273,6 +301,7 @@ pub fn discover_workspace(
                 cwd,
                 env: BTreeMap::new(),
                 timeout_secs: custom.timeout_secs.unwrap_or(timeout),
+                prepare: None,
                 warn_only: custom.warn_only,
                 skip_reason: None,
             };
@@ -303,79 +332,200 @@ struct CargoMeta {
     is_workspace: bool,
     has_package: bool,
     has_default_features: bool,
-    workspace_member_dirs: Vec<PathBuf>,
+    members: Vec<CargoMember>,
+}
+
+#[derive(Debug, Clone)]
+struct CargoMember {
+    name: String,
+    dir: PathBuf,
+    has_default_features: bool,
+    path_deps: Vec<PathBuf>,
+}
+
+/// Which workspace members a run covers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum MemberSelection {
+    All,
+    Some(Vec<String>),
 }
 
 impl CargoMeta {
-    fn summary(&self) -> String {
-        match (self.is_workspace, self.has_default_features) {
-            (true, _) => "Cargo workspace".to_string(),
-            (false, true) => "Rust crate (with default features)".to_string(),
-            (false, false) => "Rust crate".to_string(),
+    fn summary(&self, selection: &MemberSelection) -> String {
+        if self.is_workspace {
+            return match selection {
+                MemberSelection::All => format!("Cargo workspace ({} crates)", self.members.len()),
+                MemberSelection::Some(names) => format!(
+                    "Cargo workspace ({} of {} crates: {})",
+                    names.len(),
+                    self.members.len(),
+                    names.join(", ")
+                ),
+            };
+        }
+        if self.has_default_features {
+            "Rust crate (with default features)".to_string()
+        } else {
+            "Rust crate".to_string()
         }
     }
 }
 
-fn inspect_cargo_toml(path: &Path, dir: &Path) -> CargoMeta {
-    let Ok(raw) = fs::read_to_string(path) else {
-        return CargoMeta::default();
-    };
-    let Ok(val) = toml::from_str::<toml::Value>(&raw) else {
-        return CargoMeta::default();
-    };
+fn read_toml(path: &Path) -> Option<toml::Value> {
+    toml::from_str::<toml::Value>(&fs::read_to_string(path).ok()?).ok()
+}
 
-    let has_package = val.get("package").is_some();
-    let is_workspace = val.get("workspace").is_some();
-    let has_default_features = val
-        .get("features")
+fn has_default_features(val: &toml::Value) -> bool {
+    val.get("features")
         .and_then(|f| f.get("default"))
         .and_then(|d| d.as_array())
-        .map(|arr| !arr.is_empty())
-        .unwrap_or(false);
+        .is_some_and(|arr| !arr.is_empty())
+}
 
-    let mut member_dirs = Vec::new();
-    if let Some(members) = val
-        .get("workspace")
-        .and_then(|w| w.get("members"))
-        .and_then(|m| m.as_array())
-    {
-        for m in members {
-            if let Some(m_str) = m.as_str() {
-                if let Some(prefix) = m_str.strip_suffix("/*") {
-                    let base = dir.join(prefix);
-                    if let Ok(rd) = fs::read_dir(&base) {
-                        for entry in rd.flatten() {
-                            if entry.path().is_dir() {
-                                member_dirs.push(strip_verbatim_prefix(
-                                    fs::canonicalize(entry.path()).unwrap_or_else(|_| entry.path()),
-                                ));
-                            }
-                        }
-                    }
-                } else {
-                    let p = dir.join(m_str);
-                    if p.is_dir() {
-                        member_dirs.push(strip_verbatim_prefix(fs::canonicalize(&p).unwrap_or(p)));
-                    }
+fn canonical_dir(p: &Path) -> PathBuf {
+    strip_verbatim_prefix(fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()))
+}
+
+/// Local `path = "..."` dependencies from every dependency table, including target-specific ones.
+fn collect_path_deps(val: &toml::Value, dir: &Path, out: &mut Vec<PathBuf>) {
+    for table in ["dependencies", "dev-dependencies", "build-dependencies"] {
+        if let Some(deps) = val.get(table).and_then(|t| t.as_table()) {
+            for dep in deps.values() {
+                if let Some(p) = dep.get("path").and_then(|p| p.as_str()) {
+                    out.push(canonical_dir(&dir.join(p)));
                 }
             }
         }
     }
-
-    CargoMeta {
-        is_workspace,
-        has_package,
-        has_default_features,
-        workspace_member_dirs: member_dirs,
+    if let Some(targets) = val.get("target").and_then(|t| t.as_table()) {
+        for t in targets.values() {
+            collect_path_deps(t, dir, out);
+        }
     }
 }
 
+fn inspect_member(dir: &Path) -> Option<CargoMember> {
+    let val = read_toml(&dir.join("Cargo.toml"))?;
+    let name = val.get("package")?.get("name")?.as_str()?.to_string();
+    let mut path_deps = Vec::new();
+    collect_path_deps(&val, dir, &mut path_deps);
+    Some(CargoMember {
+        name,
+        dir: canonical_dir(dir),
+        has_default_features: has_default_features(&val),
+        path_deps,
+    })
+}
+
+fn inspect_cargo_toml(path: &Path, dir: &Path) -> CargoMeta {
+    let Some(val) = read_toml(path) else {
+        return CargoMeta::default();
+    };
+
+    let mut members = Vec::new();
+    if let Some(patterns) = val
+        .get("workspace")
+        .and_then(|w| w.get("members"))
+        .and_then(|m| m.as_array())
+    {
+        for pattern in patterns.iter().filter_map(|m| m.as_str()) {
+            if let Some(prefix) = pattern.strip_suffix("/*") {
+                if let Ok(rd) = fs::read_dir(dir.join(prefix)) {
+                    members.extend(rd.flatten().filter_map(|e| inspect_member(&e.path())));
+                }
+            } else {
+                members.extend(inspect_member(&dir.join(pattern)));
+            }
+        }
+    }
+    members.sort_by(|a, b| a.name.cmp(&b.name));
+    members.dedup_by(|a, b| a.name == b.name);
+
+    CargoMeta {
+        is_workspace: val.get("workspace").is_some(),
+        has_package: val.get("package").is_some(),
+        has_default_features: has_default_features(&val),
+        members,
+    }
+}
+
+/// Changed members plus every member that depends on them. A changed workspace-level
+/// file that is not documentation (manifest, lockfile, config) selects all members.
+fn select_changed_members(
+    abs_root: &Path,
+    workspace_rel: &str,
+    meta: &CargoMeta,
+    changed: &[String],
+) -> MemberSelection {
+    let member_rels: Vec<String> = meta
+        .members
+        .iter()
+        .map(|m| rel_display(abs_root, &m.dir))
+        .collect();
+    let mut selected: Vec<bool> = member_rels
+        .iter()
+        .map(|rel| path_changed(rel, changed))
+        .collect();
+
+    let shared_file_changed = changed.iter().any(|p| {
+        affects_every_target(p)
+            || (path_contains(workspace_rel, p)
+                && !member_rels.iter().any(|rel| path_contains(rel, p))
+                && !is_doc_file(p))
+    });
+    if shared_file_changed || meta.has_package {
+        return MemberSelection::All;
+    }
+
+    loop {
+        let mut grew = false;
+        for i in 0..meta.members.len() {
+            if selected[i] {
+                continue;
+            }
+            let depends_on_selected = meta.members[i].path_deps.iter().any(|dep| {
+                meta.members
+                    .iter()
+                    .zip(&selected)
+                    .any(|(m, sel)| *sel && m.dir == *dep)
+            });
+            if depends_on_selected {
+                selected[i] = true;
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+
+    if selected.iter().all(|s| *s) {
+        return MemberSelection::All;
+    }
+    MemberSelection::Some(
+        meta.members
+            .iter()
+            .zip(&selected)
+            .filter(|(_, sel)| **sel)
+            .map(|(m, _)| m.name.clone())
+            .collect(),
+    )
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RustLimits {
+    run_secs: u64,
+    build_secs: u64,
+}
+
+#[allow(clippy::too_many_arguments)]
 fn build_rust_checks(
     rel: &str,
     dir: &Path,
     meta: &CargoMeta,
+    selection: &MemberSelection,
     mode: RunMode,
-    timeout: u64,
+    limits: RustLimits,
     strict: bool,
     tools: &ToolAvailability,
 ) -> Vec<CheckSpec> {
@@ -385,146 +535,119 @@ fn build_rust_checks(
     }
 
     let cargo_missing = (!tools.cargo).then(|| "cargo is not installed on PATH".to_string());
-    let ws_args: Vec<String> = if meta.is_workspace {
-        vec!["--workspace".to_string()]
-    } else {
-        Vec::new()
+    let scope: Vec<String> = match (meta.is_workspace, selection) {
+        (false, _) => Vec::new(),
+        (true, MemberSelection::All) => vec!["--workspace".to_string()],
+        (true, MemberSelection::Some(names)) => names
+            .iter()
+            .flat_map(|n| ["-p".to_string(), n.clone()])
+            .collect(),
+    };
+    let cargo = |id: String, name: &str, kind: CheckKind, args: Vec<String>| CheckSpec {
+        id: format!("rust:{rel}:{id}"),
+        name: name.to_string(),
+        target_rel: rel.to_string(),
+        stack: StackKind::Rust,
+        kind,
+        program: "cargo".to_string(),
+        args,
+        cwd: dir.to_path_buf(),
+        env: BTreeMap::new(),
+        timeout_secs: limits.build_secs,
+        prepare: None,
+        warn_only: false,
+        skip_reason: cargo_missing.clone(),
+    };
+    let args_with = |cmd: &str, extra: &[&str]| -> Vec<String> {
+        let mut args = vec![cmd.to_string()];
+        args.extend(scope.iter().cloned());
+        args.extend(extra.iter().map(|s| s.to_string()));
+        args
     };
 
-    match mode {
-        RunMode::Quick => {
-            let mut args = vec!["check".to_string()];
-            args.extend(ws_args.clone());
-            args.push("--all-targets".to_string());
-            out.push(CheckSpec {
-                id: format!("rust:{rel}:check"),
-                name: "cargo check --all-targets".to_string(),
-                target_rel: rel.to_string(),
-                stack: StackKind::Rust,
-                kind: CheckKind::Typecheck,
-                program: "cargo".to_string(),
-                args,
-                cwd: dir.to_path_buf(),
-                env: BTreeMap::new(),
-                timeout_secs: timeout,
-                warn_only: false,
-                skip_reason: cargo_missing,
-            });
+    if mode == RunMode::Quick || !tools.clippy {
+        out.push(cargo(
+            "check".to_string(),
+            "cargo check --all-targets",
+            CheckKind::Typecheck,
+            args_with("check", &["--all-targets"]),
+        ));
+    } else if strict {
+        out.push(cargo(
+            "clippy".to_string(),
+            "cargo clippy --all-targets (-D warnings)",
+            CheckKind::Lint,
+            args_with("clippy", &["--all-targets", "--", "-D", "warnings"]),
+        ));
+    } else {
+        out.push(cargo(
+            "clippy".to_string(),
+            "cargo clippy --all-targets",
+            CheckKind::Lint,
+            args_with("clippy", &["--all-targets"]),
+        ));
+    }
+    if mode == RunMode::Quick {
+        return out;
+    }
+
+    let mut test = cargo(
+        "test".to_string(),
+        "cargo test",
+        CheckKind::Test,
+        args_with("test", &["--no-fail-fast"]),
+    );
+    test.timeout_secs = limits.run_secs;
+    test.prepare = Some(PrepareStep {
+        args: args_with("test", &["--no-run"]),
+        timeout_secs: limits.build_secs,
+    });
+    out.push(test);
+
+    if mode == RunMode::Full {
+        if meta.has_package && meta.has_default_features {
+            out.push(cargo(
+                "no-default-features".to_string(),
+                "cargo check --no-default-features",
+                CheckKind::Typecheck,
+                vec!["check".to_string(), "--no-default-features".to_string()],
+            ));
         }
-        RunMode::Standard | RunMode::Full => {
-            if tools.clippy {
-                let mut args = vec!["clippy".to_string()];
-                args.extend(ws_args.clone());
-                args.push("--all-targets".to_string());
-                if strict {
-                    args.push("--".to_string());
-                    args.push("-D".to_string());
-                    args.push("warnings".to_string());
-                }
-                out.push(CheckSpec {
-                    id: format!("rust:{rel}:clippy"),
-                    name: if strict {
-                        "cargo clippy --all-targets (-D warnings)".to_string()
-                    } else {
-                        "cargo clippy --all-targets".to_string()
-                    },
-                    target_rel: rel.to_string(),
-                    stack: StackKind::Rust,
-                    kind: CheckKind::Lint,
-                    program: "cargo".to_string(),
-                    args,
-                    cwd: dir.to_path_buf(),
-                    env: BTreeMap::new(),
-                    timeout_secs: timeout,
-                    warn_only: false,
-                    skip_reason: cargo_missing.clone(),
-                });
-            } else {
-                let mut args = vec!["check".to_string()];
-                args.extend(ws_args.clone());
-                args.push("--all-targets".to_string());
-                out.push(CheckSpec {
-                    id: format!("rust:{rel}:check"),
-                    name: "cargo check --all-targets".to_string(),
-                    target_rel: rel.to_string(),
-                    stack: StackKind::Rust,
-                    kind: CheckKind::Typecheck,
-                    program: "cargo".to_string(),
-                    args,
-                    cwd: dir.to_path_buf(),
-                    env: BTreeMap::new(),
-                    timeout_secs: timeout,
-                    warn_only: false,
-                    skip_reason: cargo_missing.clone(),
-                });
+        for member in meta.members.iter().filter(|m| m.has_default_features) {
+            if matches!(selection, MemberSelection::Some(names) if !names.contains(&member.name)) {
+                continue;
             }
-
-            let mut test_args = vec!["test".to_string()];
-            test_args.extend(ws_args.clone());
-            out.push(CheckSpec {
-                id: format!("rust:{rel}:test"),
-                name: "cargo test".to_string(),
-                target_rel: rel.to_string(),
-                stack: StackKind::Rust,
-                kind: CheckKind::Test,
-                program: "cargo".to_string(),
-                args: test_args,
-                cwd: dir.to_path_buf(),
-                env: BTreeMap::new(),
-                timeout_secs: timeout,
-                warn_only: false,
-                skip_reason: cargo_missing.clone(),
-            });
-
-            if mode == RunMode::Full {
-                if meta.has_default_features {
-                    let mut no_def = vec!["check".to_string()];
-                    no_def.extend(ws_args.clone());
-                    no_def.push("--no-default-features".to_string());
-                    out.push(CheckSpec {
-                        id: format!("rust:{rel}:no-default-features"),
-                        name: "cargo check --no-default-features".to_string(),
-                        target_rel: rel.to_string(),
-                        stack: StackKind::Rust,
-                        kind: CheckKind::Typecheck,
-                        program: "cargo".to_string(),
-                        args: no_def,
-                        cwd: dir.to_path_buf(),
-                        env: BTreeMap::new(),
-                        timeout_secs: timeout,
-                        warn_only: false,
-                        skip_reason: cargo_missing.clone(),
-                    });
-                }
-
-                let fmt_skip = if !tools.cargo {
-                    cargo_missing
-                } else if !tools.rustfmt {
-                    Some("rustfmt is not installed".to_string())
-                } else {
-                    None
-                };
-                out.push(CheckSpec {
-                    id: format!("rust:{rel}:fmt"),
-                    name: "cargo fmt --check".to_string(),
-                    target_rel: rel.to_string(),
-                    stack: StackKind::Rust,
-                    kind: CheckKind::Format,
-                    program: "cargo".to_string(),
-                    args: vec![
-                        "fmt".to_string(),
-                        "--all".to_string(),
-                        "--".to_string(),
-                        "--check".to_string(),
-                    ],
-                    cwd: dir.to_path_buf(),
-                    env: BTreeMap::new(),
-                    timeout_secs: timeout,
-                    warn_only: true,
-                    skip_reason: fmt_skip,
-                });
-            }
+            out.push(cargo(
+                format!("no-default-features:{}", member.name),
+                &format!("cargo check -p {} --no-default-features", member.name),
+                CheckKind::Typecheck,
+                vec![
+                    "check".to_string(),
+                    "-p".to_string(),
+                    member.name.clone(),
+                    "--no-default-features".to_string(),
+                ],
+            ));
         }
+
+        let mut fmt_args = vec!["fmt".to_string()];
+        match selection {
+            MemberSelection::Some(_) if meta.is_workspace => fmt_args.extend(scope.iter().cloned()),
+            _ => fmt_args.push("--all".to_string()),
+        }
+        fmt_args.extend(["--".to_string(), "--check".to_string()]);
+        let mut fmt = cargo(
+            "fmt".to_string(),
+            "cargo fmt --check",
+            CheckKind::Format,
+            fmt_args,
+        );
+        fmt.timeout_secs = limits.run_secs;
+        fmt.warn_only = true;
+        if fmt.skip_reason.is_none() && !tools.rustfmt {
+            fmt.skip_reason = Some("rustfmt is not installed".to_string());
+        }
+        out.push(fmt);
     }
 
     out
@@ -557,6 +680,7 @@ fn build_agent_instructions_checks(
         cwd: dir.to_path_buf(),
         env: BTreeMap::new(),
         timeout_secs: timeout,
+        prepare: None,
         warn_only: false,
         skip_reason: skip_reason.clone(),
     });
@@ -579,6 +703,7 @@ fn build_agent_instructions_checks(
                 cwd: dir.to_path_buf(),
                 env: BTreeMap::new(),
                 timeout_secs: timeout,
+                prepare: None,
                 warn_only: false,
                 skip_reason: skip_reason.clone(),
             });
@@ -692,6 +817,7 @@ fn build_ant_checks(
                 cwd: dir.to_path_buf(),
                 env: BTreeMap::new(),
                 timeout_secs: timeout,
+                prepare: None,
                 warn_only: false,
                 skip_reason: ant_skip.clone(),
             });
@@ -811,6 +937,7 @@ fn build_python_checks(
             cwd: dir.to_path_buf(),
             env: BTreeMap::new(),
             timeout_secs: timeout,
+            prepare: None,
             warn_only: false,
             skip_reason: py_skip.clone(),
         });
@@ -829,6 +956,7 @@ fn build_python_checks(
                 cwd: dir.to_path_buf(),
                 env: BTreeMap::new(),
                 timeout_secs: timeout,
+                prepare: None,
                 warn_only: false,
                 skip_reason: None,
             });
@@ -848,6 +976,7 @@ fn build_python_checks(
                     cwd: dir.to_path_buf(),
                     env: BTreeMap::new(),
                     timeout_secs: timeout,
+                    prepare: None,
                     warn_only: false,
                     skip_reason: py_skip,
                 });
@@ -867,6 +996,7 @@ fn build_python_checks(
                     cwd: dir.to_path_buf(),
                     env: BTreeMap::new(),
                     timeout_secs: timeout,
+                    prepare: None,
                     warn_only: false,
                     skip_reason: py_skip,
                 });
@@ -905,6 +1035,7 @@ fn make_script_check(
         cwd: dir.to_path_buf(),
         env: BTreeMap::new(),
         timeout_secs: timeout,
+        prepare: None,
         warn_only: false,
         skip_reason,
     }
@@ -1113,9 +1244,10 @@ fn collect_dirs(
     }
 }
 
-fn detect_changed_paths(root: &Path) -> Option<Vec<String>> {
+fn git_stdout(root: &Path, args: &[&str]) -> Option<String> {
     let mut cmd = Command::new("git");
-    cmd.args(["status", "--porcelain"])
+    cmd.args(["-c", "core.quotepath=false"])
+        .args(args)
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -1123,35 +1255,70 @@ fn detect_changed_paths(root: &Path) -> Option<Vec<String>> {
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     let out = cmd.output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let raw = String::from_utf8_lossy(&out.stdout);
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+fn detect_changed_paths(root: &Path) -> Option<Vec<String>> {
+    // Porcelain paths are relative to the repository root, which may be above `root`.
+    let prefix = git_stdout(root, &["rev-parse", "--show-prefix"])?
+        .trim()
+        .to_string();
+    let raw = git_stdout(root, &["status", "--porcelain", "--untracked-files=all"])?;
     let mut paths = Vec::new();
     for line in raw.lines() {
         if line.len() < 4 {
             continue;
         }
-        let p = line[3..].trim();
-        let clean = p.split(" -> ").last().unwrap_or(p).trim_matches('"');
-        if !clean.is_empty() {
-            paths.push(clean.replace('\\', "/"));
+        // A rename affects both the old and the new location.
+        for p in line[3..].trim().split(" -> ") {
+            let clean = p.trim_matches('"').replace('\\', "/");
+            if let Some(rel) = clean.strip_prefix(&prefix)
+                && !rel.is_empty()
+            {
+                paths.push(rel.to_string());
+            }
         }
     }
     Some(paths)
 }
 
+/// Documentation and repo metadata that no build or test reads from the repository root.
+fn is_doc_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    name.ends_with(".md")
+        || name.starts_with("license")
+        || matches!(
+            name.as_str(),
+            ".gitignore" | ".gitattributes" | ".editorconfig" | ".env.example"
+        )
+}
+
+/// Root-level build and config files can affect any target; root docs cannot.
+fn affects_every_target(path: &str) -> bool {
+    path.starts_with(".cargo/") || (!path.contains('/') && !is_doc_file(path))
+}
+
+fn path_contains(parent_rel: &str, path: &str) -> bool {
+    let parent = parent_rel.trim_end_matches('/');
+    path == parent
+        || path
+            .strip_prefix(parent)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn path_changed(rel: &str, changed_paths: &[String]) -> bool {
+    changed_paths.iter().any(|p| path_contains(rel, p))
+}
+
 fn target_matches_changed(target_rel: &str, changed_paths: &[String]) -> bool {
-    if changed_paths.is_empty() {
-        return false;
-    }
     if target_rel == "." {
-        return true;
+        return !changed_paths.is_empty();
     }
-    let prefix = format!("{}/", target_rel.trim_end_matches('/'));
     changed_paths
         .iter()
-        .any(|p| p == target_rel || p.starts_with(&prefix) || !p.contains('/'))
+        .any(|p| path_contains(target_rel, p) || affects_every_target(p))
 }
 
 fn stack_allowed(stack: StackKind, only_stacks: &[String]) -> bool {

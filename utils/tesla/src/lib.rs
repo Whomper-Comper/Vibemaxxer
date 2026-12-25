@@ -4,6 +4,7 @@ pub mod hygiene;
 pub mod logs;
 pub mod model;
 pub mod report;
+pub mod resources;
 pub mod runner;
 pub mod safety;
 pub mod win_job;

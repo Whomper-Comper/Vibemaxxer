@@ -98,6 +98,14 @@ pub enum FindingSeverity {
     Warn,
 }
 
+/// Command run before the check itself, with its own time limit (e.g. compiling tests),
+/// so a cold build never eats into the time allowed for running them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PrepareStep {
+    pub args: Vec<String>,
+    pub timeout_secs: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckSpec {
     pub id: String,
@@ -111,6 +119,8 @@ pub struct CheckSpec {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
     pub timeout_secs: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepare: Option<PrepareStep>,
     #[serde(default)]
     pub warn_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

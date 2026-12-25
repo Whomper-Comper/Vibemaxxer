@@ -30,8 +30,8 @@ const fakeBin = path.join(tmpBase, "bin");
 
 try {
   // Create fake built release EXEs for tesla & radiant plus a retired legacy bin in fakeBin
-  const teslaExe = path.join(fakeRepo, "utils", "tesla", "target", "release", "tesla.exe");
-  const radiantExe = path.join(fakeRepo, "utils", "radiant", "target", "release", "radiant.exe");
+  const teslaExe = path.join(fakeRepo, "utils", "target", "release", "tesla.exe");
+  const radiantExe = path.join(fakeRepo, "utils", "target", "release", "radiant.exe");
   fs.mkdirSync(path.dirname(teslaExe), { recursive: true });
   fs.mkdirSync(path.dirname(radiantExe), { recursive: true });
   fs.writeFileSync(teslaExe, "MZ-FAKE-TESLA", "utf8");

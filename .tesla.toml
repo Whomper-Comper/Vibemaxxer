@@ -1,0 +1,14 @@
+# ANT suites that live outside the folders tesla detects on its own.
+[[custom]]
+name = "Claude Code adapter tests"
+cwd = "claude"
+program = "ant"
+args = ["tests/claude_adapter_test.mjs"]
+paths = ["claude", "actions", "Agent-Instructions", "CLAUDE.md"]
+
+[[custom]]
+name = "Website tests"
+cwd = "website"
+program = "ant"
+args = ["tests/website_test.mjs"]
+paths = ["website"]

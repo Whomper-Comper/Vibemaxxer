@@ -308,6 +308,7 @@ fn runner_enforces_timeout_and_kills_windows_process_tree() {
         cwd: root.to_path_buf(),
         env: BTreeMap::new(),
         timeout_secs: 2,
+        prepare: None,
         warn_only: false,
         skip_reason: None,
     };
@@ -347,6 +348,7 @@ fn runner_keeps_passing_output_compact_and_blocks_rule3_custom_check() {
         cwd: dir.path().to_path_buf(),
         env: BTreeMap::new(),
         timeout_secs: 10,
+        prepare: None,
         warn_only: false,
         skip_reason: None,
     };
@@ -361,6 +363,7 @@ fn runner_keeps_passing_output_compact_and_blocks_rule3_custom_check() {
         cwd: dir.path().to_path_buf(),
         env: BTreeMap::new(),
         timeout_secs: 10,
+        prepare: None,
         warn_only: false,
         skip_reason: None,
     };

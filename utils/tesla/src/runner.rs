@@ -1,10 +1,13 @@
 use crate::logs::{compact_failure_tail, strip_ansi as logs_strip_ansi};
 use crate::model::{CheckKind, CheckOutcome, CheckSpec, CheckStatus, StackKind};
+use crate::resources::cargo_job_limit;
 use crate::safety::forbidden_exe_builder_reason;
 use crate::win_job::create_kill_on_close_job;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader};
+use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -42,18 +45,83 @@ impl Default for RunOptions {
     }
 }
 
-pub fn execute_checks(specs: &[CheckSpec], opts: RunOptions) -> Vec<CheckOutcome> {
-    let mut outcomes = Vec::with_capacity(specs.len());
-    for spec in specs {
-        let outcome = execute_single_check(spec, opts);
-        let hard_failed = matches!(outcome.status, CheckStatus::Fail | CheckStatus::TimedOut)
-            || (opts.strict && outcome.status == CheckStatus::Warn);
-        outcomes.push(outcome);
-        if opts.fail_fast && hard_failed {
-            break;
+/// Most light checks (ANT tests, custom scripts) to run at once next to the cargo lane.
+const MAX_LIGHT_WORKERS: usize = 4;
+
+fn is_cargo(spec: &CheckSpec) -> bool {
+    Path::new(&spec.program)
+        .file_stem()
+        .is_some_and(|s| s.eq_ignore_ascii_case("cargo"))
+}
+
+/// Splits checks into groups that run in order internally. All cargo checks form the first
+/// group because parallel builds fight over the build lock and exhaust memory. Other checks
+/// are grouped by folder; bundled agent tests are self-contained, so each is its own group.
+fn plan_groups(specs: &[CheckSpec]) -> (Vec<usize>, VecDeque<Vec<usize>>) {
+    let mut cargo = Vec::new();
+    let mut light: Vec<(String, Vec<usize>)> = Vec::new();
+    for (i, spec) in specs.iter().enumerate() {
+        if is_cargo(spec) {
+            cargo.push(i);
+            continue;
+        }
+        let key = if spec.stack == StackKind::AgentInstructions {
+            spec.id.clone()
+        } else {
+            spec.cwd.to_string_lossy().to_string()
+        };
+        match light.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, group)) => group.push(i),
+            None => light.push((key, vec![i])),
         }
     }
-    outcomes
+    (cargo, light.into_iter().map(|(_, g)| g).collect())
+}
+
+/// Runs cargo checks one at a time while light checks run beside them.
+/// Outcomes keep the order of `specs`; with `fail_fast`, checks not yet started are left out.
+pub fn execute_checks(specs: &[CheckSpec], opts: RunOptions) -> Vec<CheckOutcome> {
+    let (cargo, light) = plan_groups(specs);
+    let workers = light.len().min(MAX_LIGHT_WORKERS);
+    let light = Mutex::new(light);
+    let stop = AtomicBool::new(false);
+    let results: Mutex<BTreeMap<usize, CheckOutcome>> = Mutex::new(BTreeMap::new());
+
+    let run_group = |group: &[usize]| {
+        for &i in group {
+            if stop.load(Ordering::SeqCst) {
+                return;
+            }
+            let outcome = execute_single_check(&specs[i], opts);
+            let hard_failed = matches!(outcome.status, CheckStatus::Fail | CheckStatus::TimedOut)
+                || (opts.strict && outcome.status == CheckStatus::Warn);
+            if opts.fail_fast && hard_failed {
+                stop.store(true, Ordering::SeqCst);
+            }
+            if let Ok(mut r) = results.lock() {
+                r.insert(i, outcome);
+            }
+        }
+    };
+
+    thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let next = light.lock().ok().and_then(|mut q| q.pop_front());
+                    let Some(group) = next else { break };
+                    run_group(&group);
+                }
+            });
+        }
+        run_group(&cargo);
+    });
+
+    results
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner())
+        .into_values()
+        .collect()
 }
 
 pub fn execute_single_check(spec: &CheckSpec, opts: RunOptions) -> CheckOutcome {
@@ -90,20 +158,26 @@ pub fn execute_single_check(spec: &CheckSpec, opts: RunOptions) -> CheckOutcome 
         };
     }
 
-    let mut cmd = Command::new(&spec.program);
-    cmd.args(&spec.args)
-        .current_dir(&spec.cwd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (k, v) in &spec.env {
-        cmd.env(k, v);
+    // A preparation step (compiling tests) has its own limit; if it fails, that is the result.
+    let mut limit_secs = spec.timeout_secs;
+    let mut result = None;
+    if let Some(prep) = &spec.prepare {
+        limit_secs = prep.timeout_secs;
+        let r = run_process(spec, &prep.args, prep.timeout_secs);
+        if !matches!(&r, Ok(p) if !p.timed_out && p.exit_code == Some(0)) {
+            result = Some(r);
+        }
     }
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
+    let result = result.unwrap_or_else(|| {
+        limit_secs = spec.timeout_secs;
+        run_process(spec, &spec.args, spec.timeout_secs)
+    });
+    let ProcessResult {
+        timed_out,
+        exit_code,
+        lines: all_lines,
+    } = match result {
+        Ok(p) => p,
         Err(e) => {
             return CheckOutcome {
                 id: spec.id.clone(),
@@ -119,6 +193,71 @@ pub fn execute_single_check(spec: &CheckSpec, opts: RunOptions) -> CheckOutcome 
             };
         }
     };
+    let duration_ms = started.elapsed().as_millis() as u64;
+
+    let (status, summary) = classify_outcome(
+        spec,
+        timed_out.then_some(limit_secs),
+        exit_code,
+        &all_lines,
+        opts.strict,
+    );
+
+    let keep_tail = opts.verbose || status != CheckStatus::Pass;
+    let output_tail = if keep_tail {
+        if opts.verbose {
+            compact_tail(&all_lines, opts.max_tail_lines, opts.max_tail_bytes)
+        } else {
+            compact_failure_tail(&all_lines, opts.max_tail_lines, opts.max_tail_bytes)
+        }
+    } else {
+        Vec::new()
+    };
+
+    CheckOutcome {
+        id: spec.id.clone(),
+        name: spec.name.clone(),
+        target: spec.target_rel.clone(),
+        stack: spec.stack,
+        kind: spec.kind,
+        status,
+        exit_code,
+        duration_ms,
+        summary,
+        output_tail,
+    }
+}
+
+struct ProcessResult {
+    timed_out: bool,
+    exit_code: Option<i32>,
+    lines: Vec<String>,
+}
+
+fn run_process(
+    spec: &CheckSpec,
+    args: &[String],
+    timeout_secs: u64,
+) -> std::io::Result<ProcessResult> {
+    let started = Instant::now();
+    let mut cmd = Command::new(&spec.program);
+    cmd.args(args)
+        .current_dir(&spec.cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if is_cargo(spec)
+        && let Some(jobs) = cargo_job_limit()
+    {
+        cmd.env("CARGO_BUILD_JOBS", jobs.to_string());
+    }
+    for (k, v) in &spec.env {
+        cmd.env(k, v);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let mut child = cmd.spawn()?;
 
     let job = create_kill_on_close_job().ok();
     #[cfg(windows)]
@@ -136,7 +275,7 @@ pub fn execute_single_check(spec: &CheckSpec, opts: RunOptions) -> CheckOutcome 
         .take()
         .map(|err| spawn_reader(err, Arc::clone(&lines)));
 
-    let timeout = Duration::from_secs(spec.timeout_secs.max(1));
+    let timeout = Duration::from_secs(timeout_secs.max(1));
     let mut timed_out = false;
     let exit_code = loop {
         match child.try_wait() {
@@ -179,37 +318,15 @@ pub fn execute_single_check(spec: &CheckSpec, opts: RunOptions) -> CheckOutcome 
         }
     }
 
-    let all_lines: Vec<String> = lines
+    let lines: Vec<String> = lines
         .lock()
         .map(|q| q.iter().cloned().collect())
         .unwrap_or_default();
-    let duration_ms = started.elapsed().as_millis() as u64;
-
-    let (status, summary) = classify_outcome(spec, timed_out, exit_code, &all_lines, opts.strict);
-
-    let keep_tail = opts.verbose || status != CheckStatus::Pass;
-    let output_tail = if keep_tail {
-        if opts.verbose {
-            compact_tail(&all_lines, opts.max_tail_lines, opts.max_tail_bytes)
-        } else {
-            compact_failure_tail(&all_lines, opts.max_tail_lines, opts.max_tail_bytes)
-        }
-    } else {
-        Vec::new()
-    };
-
-    CheckOutcome {
-        id: spec.id.clone(),
-        name: spec.name.clone(),
-        target: spec.target_rel.clone(),
-        stack: spec.stack,
-        kind: spec.kind,
-        status,
+    Ok(ProcessResult {
+        timed_out,
         exit_code,
-        duration_ms,
-        summary,
-        output_tail,
-    }
+        lines,
+    })
 }
 
 fn spawn_reader<R: std::io::Read + Send + 'static>(
@@ -242,18 +359,15 @@ fn spawn_reader<R: std::io::Read + Send + 'static>(
 
 fn classify_outcome(
     spec: &CheckSpec,
-    timed_out: bool,
+    timed_out_after: Option<u64>,
     exit_code: Option<i32>,
     lines: &[String],
     strict: bool,
 ) -> (CheckStatus, String) {
-    if timed_out {
+    if let Some(limit) = timed_out_after {
         return (
             CheckStatus::TimedOut,
-            format!(
-                "Timed out after {}s (process tree terminated)",
-                spec.timeout_secs
-            ),
+            format!("Timed out after {limit}s (process tree terminated)"),
         );
     }
 

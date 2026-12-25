@@ -202,7 +202,7 @@ function selectedTools(opts) {
 
 function inspectTools(opts) {
   const tools = selectedTools(opts).map((t) => {
-    const srcExe = path.join(opts.repo, t.crateDir, "target", "release", t.bin);
+    const srcExe = path.join(opts.repo, "utils", "target", "release", t.bin);
     const dstExe = path.join(opts.binDir, t.bin);
     const built = fs.existsSync(srcExe);
     const installed = fs.existsSync(dstExe);

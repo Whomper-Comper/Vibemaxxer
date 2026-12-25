@@ -417,20 +417,18 @@ function resolveRepoInfo(inputDir, requestedRemote, requestedBranch) {
 
 function findTeslaBinary(repoRoot) {
   const teslaExe = IS_WIN ? "tesla.exe" : "tesla";
-  const legacyExe = IS_WIN ? "vibetest.exe" : "vibetest";
   const homeUtils = path.join(os.homedir(), "Downloads", "Vibecode-QOL", "utils");
   const candidates = [
-    path.join(repoRoot, "utils", "tesla", "target", "release", teslaExe),
-    path.join(repoRoot, "utils", "tesla", "target", "debug", teslaExe),
-    path.join(homeUtils, "tesla", "target", "release", teslaExe),
-    path.join(homeUtils, "tesla", "target", "debug", teslaExe),
-    path.join(repoRoot, "utils", "vibetest", "target", "release", legacyExe),
-    path.join(homeUtils, "vibetest", "target", "release", legacyExe),
+    path.join(repoRoot, "utils", "target", "release", teslaExe),
+    path.join(os.homedir(), ".vibemaxxer", "bin", teslaExe),
+    path.join(homeUtils, "target", "release", teslaExe),
+    path.join(repoRoot, "utils", "target", "debug", teslaExe),
+    path.join(homeUtils, "target", "debug", teslaExe),
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
   }
-  for (const cmd of ["tesla", "vibetest"]) {
+  for (const cmd of ["tesla"]) {
     const probe = spawnSync(cmd, ["--help"], {
       encoding: "utf8",
       windowsHide: true,

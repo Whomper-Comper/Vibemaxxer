@@ -190,23 +190,11 @@ fn probe_firefox() -> ToolProbe {
 fn probe_tesla(repo_root: &Path) -> ToolProbe {
     let home_utils = std::env::var_os("USERPROFILE")
         .map(|h| PathBuf::from(h).join("Downloads").join("Vibecode-QOL").join("utils"));
-    let mut candidates = vec![
-        repo_root
-            .join("utils")
-            .join("tesla")
-            .join("target")
-            .join("release")
-            .join("tesla.exe"),
-        repo_root
-            .join("utils")
-            .join("tesla")
-            .join("target")
-            .join("debug")
-            .join("tesla.exe"),
-    ];
-    if let Some(ref hu) = home_utils {
-        candidates.push(hu.join("tesla").join("target").join("release").join("tesla.exe"));
-        candidates.push(hu.join("tesla").join("target").join("debug").join("tesla.exe"));
+    let mut candidates = Vec::new();
+    for utils in std::iter::once(repo_root.join("utils")).chain(home_utils) {
+        for profile in ["release", "debug"] {
+            candidates.push(utils.join("target").join(profile).join("tesla.exe"));
+        }
     }
     for c in candidates {
         if c.is_file() {

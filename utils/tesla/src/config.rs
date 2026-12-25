@@ -7,6 +7,8 @@ use std::path::Path;
 pub const CONFIG_FILE_NAME: &str = ".tesla.toml";
 pub const LEGACY_CONFIG_FILE_NAME: &str = ".vibetest.toml";
 pub const DEFAULT_TIMEOUT_SECS: u64 = 180;
+/// Limit for steps that mostly compile (clippy, cargo check, building tests).
+pub const DEFAULT_BUILD_TIMEOUT_SECS: u64 = 900;
 pub const DEFAULT_MAX_DEPTH: usize = 3;
 pub const DEFAULT_AGENTS_MD_MAX_BYTES: usize = 24_000;
 pub const DEFAULT_AGENTS_MD_WARN_BYTES: usize = 19_000;
@@ -15,6 +17,8 @@ pub const DEFAULT_AGENTS_MD_WARN_BYTES: usize = 19_000;
 pub struct TeslaConfig {
     #[serde(default = "default_timeout_secs")]
     pub timeout_secs: u64,
+    #[serde(default = "default_build_timeout_secs")]
+    pub build_timeout_secs: u64,
     #[serde(default = "default_max_depth")]
     pub max_depth: usize,
     #[serde(default)]
@@ -31,6 +35,7 @@ impl Default for TeslaConfig {
     fn default() -> Self {
         Self {
             timeout_secs: DEFAULT_TIMEOUT_SECS,
+            build_timeout_secs: DEFAULT_BUILD_TIMEOUT_SECS,
             max_depth: DEFAULT_MAX_DEPTH,
             exclude_dirs: Vec::new(),
             skip_checks: Vec::new(),
@@ -84,6 +89,10 @@ pub struct CustomCheckConfig {
     pub modes: Vec<RunMode>,
     #[serde(default)]
     pub timeout_secs: Option<u64>,
+    /// With `--changed`, run only when a file under one of these repo-relative paths changed.
+    /// Empty means always run.
+    #[serde(default)]
+    pub paths: Vec<String>,
     #[serde(default)]
     pub warn_only: bool,
 }
@@ -107,6 +116,7 @@ impl TeslaConfig {
     pub fn sample_toml() -> &'static str {
         r#"# Optional Tesla configuration (zero-config works without this file)
 timeout_secs = 180
+build_timeout_secs = 900
 max_depth = 3
 exclude_dirs = []
 skip_checks = []
@@ -127,6 +137,7 @@ check_docs_presence = true
 # program = "ant"
 # args = ["scripts/smoke.mjs"]
 # modes = ["standard", "full"]
+# paths = ["scripts"]   # with --changed, run only when these paths change
 # warn_only = false
 "#
     }
@@ -134,6 +145,10 @@ check_docs_presence = true
 
 fn default_timeout_secs() -> u64 {
     DEFAULT_TIMEOUT_SECS
+}
+
+fn default_build_timeout_secs() -> u64 {
+    DEFAULT_BUILD_TIMEOUT_SECS
 }
 
 fn default_max_depth() -> usize {

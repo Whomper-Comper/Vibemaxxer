@@ -1,0 +1,13 @@
+# One workspace so the seven crates share dependencies, Cargo.lock and utils/target.
+# Discord-Antigravity-MCP/discord-bot stays a separate crate.
+[workspace]
+resolver = "3"
+members = [
+    "antigravity-launcher",
+    "czkawka-lite",
+    "local-bot-control-panel",
+    "magnetar",
+    "pharos",
+    "radiant",
+    "tesla",
+]
