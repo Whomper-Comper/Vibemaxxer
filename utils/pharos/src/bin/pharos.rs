@@ -1,10 +1,10 @@
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
-use pharos::common::default_gemini_root;
+use pharos::agents::{Agent, AgentArg, AgentHomes};
 use pharos::doctor::run_doctor;
 use pharos::env_check::audit_env_files;
 use pharos::sync_check::{check_sync_status, default_agent_instructions_source};
-use pharos::tokens::run_token_audit;
+use pharos::tokens::{run_claude_token_audit, run_token_audit};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -12,7 +12,7 @@ use std::process::ExitCode;
 #[command(
     name = "pharos",
     version,
-    about = "Pharos — read-only .env diff, ~/.gemini sync-drift check, toolchain doctor & Antigravity token auditor"
+    about = "Pharos — read-only .env diff, agent sync check, toolchain doctor & token auditor"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -30,14 +30,17 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// BLAKE3 hash comparison between Agent-Instructions/ + actions/ and ~/.gemini/
+    /// Compare this repository with what is installed for each coding agent
     SyncStatus {
         /// Path to Agent-Instructions source directory
         #[arg(long)]
         source: Option<PathBuf>,
-        /// Path to ~/.gemini target directory
+        /// Agent to check (default: every agent found on this computer)
+        #[arg(long, value_enum)]
+        agent: Option<AgentArg>,
+        /// Check another home folder instead of the current user's
         #[arg(long)]
-        target: Option<PathBuf>,
+        home: Option<PathBuf>,
         /// Emit compact JSON
         #[arg(long)]
         json: bool,
@@ -50,15 +53,21 @@ enum Commands {
         /// Also scan project .venv folders listed in the project library
         #[arg(long)]
         scan_library: bool,
+        /// Agent to check (default: every agent found on this computer)
+        #[arg(long, value_enum)]
+        agent: Option<AgentArg>,
         /// Emit compact JSON
         #[arg(long)]
         json: bool,
     },
-    /// Audit per-turn prompt overhead, skill headers, MCP schemas, and ~/.gemini brain storage
+    /// Show what each agent loads into every conversation, and how much it costs
     Tokens {
         /// Target workspace directory
         #[arg(default_value = ".")]
         workspace: PathBuf,
+        /// Agent to check (default: every agent found on this computer)
+        #[arg(long, value_enum)]
+        agent: Option<AgentArg>,
         /// Override ~/.gemini directory
         #[arg(long)]
         gemini_root: Option<PathBuf>,
@@ -69,6 +78,13 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+}
+
+fn agent_homes() -> Result<AgentHomes> {
+    match AgentHomes::current() {
+        Some(homes) => Ok(homes),
+        None => bail!("Could not find your user folder (USERPROFILE is not set)."),
+    }
 }
 
 fn main() -> Result<ExitCode> {
@@ -108,35 +124,43 @@ fn main() -> Result<ExitCode> {
         }
         Commands::SyncStatus {
             source,
-            target,
+            agent,
+            home,
             json,
         } => {
             let src = match source.or_else(default_agent_instructions_source) {
                 Some(p) => p,
                 None => bail!("Could not locate Agent-Instructions source; pass --source <dir>."),
             };
-            let tgt = match target.or_else(default_gemini_root) {
-                Some(p) => p,
-                None => bail!("Could not locate ~/.gemini target; pass --target <dir>."),
+            let homes = match home {
+                Some(h) => AgentHomes::under(&h),
+                None => agent_homes()?,
             };
-            let report = check_sync_status(&src, &tgt)?;
+            let report = check_sync_status(&src, &homes, &homes.select(agent))?;
             if json {
                 println!("{}", serde_json::to_string(&report)?);
             } else {
-                println!(
-                    "Pharos sync-status [{}] checked={} agents_md={} bytes",
-                    if report.in_sync { "IN SYNC" } else { "DRIFT" },
-                    report.checked_files,
-                    report.agents_md_bytes
-                );
-                for m in &report.modified {
-                    println!("  [modified] {m}");
+                println!("Pharos sync-status agents_md={} bytes", report.agents_md_bytes);
+                for scope in &report.scopes {
+                    println!(
+                        "{} [{}] checked={} ({})",
+                        scope.name,
+                        if scope.in_sync { "IN SYNC" } else { "DRIFT" },
+                        scope.checked_files,
+                        scope.target
+                    );
+                    for (label, files) in [
+                        ("modified", &scope.modified),
+                        ("missing ", &scope.missing_in_target),
+                        ("extra   ", &scope.extra_in_managed),
+                    ] {
+                        for f in files {
+                            println!("  [{label}] {f}");
+                        }
+                    }
                 }
-                for m in &report.missing_in_target {
-                    println!("  [missing ] {m}");
-                }
-                for e in &report.extra_in_managed {
-                    println!("  [extra   ] {e}");
+                if !report.in_sync {
+                    println!("Run: vibemaxxer sync");
                 }
             }
             Ok(if report.in_sync && !report.agents_md_over_cap {
@@ -148,9 +172,11 @@ fn main() -> Result<ExitCode> {
         Commands::Doctor {
             dir,
             scan_library,
+            agent,
             json,
         } => {
-            let report = run_doctor(&dir, scan_library, None)?;
+            let homes = agent_homes()?;
+            let report = run_doctor(&dir, scan_library, &homes, &homes.select(agent))?;
             if json {
                 println!("{}", serde_json::to_string(&report)?);
             } else {
@@ -183,20 +209,34 @@ fn main() -> Result<ExitCode> {
         }
         Commands::Tokens {
             workspace,
+            agent,
             gemini_root,
             top,
             json,
         } => {
-            let gem = match gemini_root.or_else(default_gemini_root) {
-                Some(p) => p,
-                None => bail!("Could not resolve ~/.gemini directory; pass --gemini-root <dir>."),
-            };
-            let report = run_token_audit(&workspace, &gem, top);
+            let mut homes = agent_homes()?;
+            // --gemini-root on its own means "audit that Antigravity folder".
+            let agent = agent.or(gemini_root.as_ref().map(|_| AgentArg::Antigravity));
+            if let Some(root) = gemini_root {
+                homes.gemini = root;
+            }
+            let agents = homes.select(agent);
+            let antigravity = agents
+                .contains(&Agent::Antigravity)
+                .then(|| run_token_audit(&workspace, &homes.gemini, top));
+            let claude = agents
+                .contains(&Agent::Claude)
+                .then(|| run_claude_token_audit(&workspace, &homes.claude, top));
             if json {
-                println!("{}", serde_json::to_string(&report)?);
-            } else {
                 println!(
-                    "Pharos tokens | Per-turn fixed: ~{} tok ({} B) | On-demand docs: ~{} tok | Cached MCP schemas: ~{} tok",
+                    "{}",
+                    serde_json::json!({ "antigravity": antigravity, "claude": claude })
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            if let Some(report) = antigravity {
+                println!(
+                    "Antigravity | Per-turn fixed: ~{} tok ({} B) | On-demand docs: ~{} tok | Cached MCP schemas: ~{} tok",
                     report.per_turn_fixed_tokens,
                     report.per_turn_fixed_bytes,
                     report.on_demand_workspace_tokens,
@@ -222,6 +262,22 @@ fn main() -> Result<ExitCode> {
                     println!("  ~{:>6} tok ({:>6} B)  {}", h.est_tokens, h.bytes, h.label);
                 }
                 println!("Recommendations:");
+                for r in &report.recommendations {
+                    println!("  - {r}");
+                }
+            }
+            if let Some(report) = claude {
+                println!(
+                    "Claude Code | Loaded every conversation: ~{} tok ({} B) | Skills: {} | Commands: {}",
+                    report.per_turn_fixed_tokens,
+                    report.per_turn_fixed_bytes,
+                    report.skills,
+                    report.commands
+                );
+                println!("  (built-in prompt, plugins and MCP tools are not included)");
+                for h in &report.top_hogs {
+                    println!("  ~{:>6} tok ({:>6} B)  {}", h.est_tokens, h.bytes, h.label);
+                }
                 for r in &report.recommendations {
                     println!("  - {r}");
                 }

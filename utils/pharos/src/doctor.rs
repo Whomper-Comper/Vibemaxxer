@@ -1,4 +1,5 @@
-use crate::common::{default_gemini_root, strip_verbatim};
+use crate::agents::{Agent, AgentHomes};
+use crate::common::strip_verbatim;
 use crate::model::{DoctorReport, McpCheck, ToolProbe, VenvCheck};
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -12,7 +13,8 @@ use std::os::windows::process::CommandExt;
 pub fn run_doctor(
     root: &Path,
     scan_library: bool,
-    mcp_override: Option<&Path>,
+    homes: &AgentHomes,
+    agents: &[Agent],
 ) -> Result<DoctorReport> {
     let abs_root = strip_verbatim(
         fs::canonicalize(root).with_context(|| format!("Failed to resolve {}", root.display()))?,
@@ -38,18 +40,22 @@ pub fn run_doctor(
         );
     }
 
-    let mcp_path = mcp_override
-        .map(|p| p.to_path_buf())
-        .or_else(|| default_gemini_root().map(|g| g.join("config").join("mcp_config.json")));
-    let mcp_checks = match mcp_path {
-        Some(p) if p.is_file() => check_mcp_config(&p),
-        _ => Vec::new(),
-    };
+    let mcp_checks: Vec<McpCheck> = agents
+        .iter()
+        .flat_map(|agent| {
+            let config = match agent {
+                Agent::Antigravity => homes.gemini.join("config").join("mcp_config.json"),
+                Agent::Claude => homes.claude_json.clone(),
+            };
+            check_mcp_config(agent.id(), &config)
+        })
+        .collect();
     for m in &mcp_checks {
         if !m.ok {
             errors.push(format!(
-                "MCP server '{}' references missing path(s): {}",
+                "MCP server '{}' ({}) references missing path(s): {}",
                 m.server,
+                m.agent,
                 m.missing_paths.join(", ")
             ));
         }
@@ -252,14 +258,28 @@ fn check_git_email(repo_root: &Path) -> (bool, String) {
     }
 }
 
-pub fn check_mcp_config(config_path: &Path) -> Vec<McpCheck> {
+/// Checks the paths each MCP server needs. Never returns `env` values.
+pub fn check_mcp_config(agent: &str, config_path: &Path) -> Vec<McpCheck> {
     let Ok(raw) = fs::read_to_string(config_path) else {
         return Vec::new();
     };
     let Ok(val) = serde_json::from_str::<Value>(&raw) else {
         return Vec::new();
     };
-    let Some(servers) = val.get("mcpServers").and_then(|v| v.as_object()) else {
+    let mut out = check_mcp_servers(agent, &val);
+    // Claude Code also keeps per-project servers; ignore projects that no longer exist.
+    if let Some(projects) = val.get("projects").and_then(|v| v.as_object()) {
+        for (dir, project) in projects {
+            if Path::new(dir).is_dir() {
+                out.extend(check_mcp_servers(agent, project));
+            }
+        }
+    }
+    out
+}
+
+fn check_mcp_servers(agent: &str, config: &Value) -> Vec<McpCheck> {
+    let Some(servers) = config.get("mcpServers").and_then(|v| v.as_object()) else {
         return Vec::new();
     };
 
@@ -285,6 +305,7 @@ pub fn check_mcp_config(config_path: &Path) -> Vec<McpCheck> {
             }
         }
         out.push(McpCheck {
+            agent: agent.to_string(),
             server: name.clone(),
             command: cmd,
             ok: missing.is_empty(),

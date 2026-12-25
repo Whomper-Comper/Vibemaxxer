@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod common;
 pub mod doctor;
 pub mod env_check;

@@ -1,4 +1,5 @@
 use project_library::model::{LaunchMode, LaunchProfile, LibraryManifest, resolve_root_and_manifest};
+use project_library::relocate::relocate;
 use project_library::scanner::{SyncOptions, sync_library};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -48,6 +49,15 @@ enum Commands {
     },
     /// Validate library.json schema, IDs, and folder existence
     Validate,
+    /// Move the whole projects folder, leaving a link at the old path
+    Relocate {
+        /// New folder; it must not exist yet and must be on the same drive
+        #[arg(long)]
+        to: PathBuf,
+        /// Check everything and show what would change, without moving
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// List projects in library.json
     List {
         #[arg(long)]
@@ -138,6 +148,23 @@ fn main() -> Result<()> {
                     eprintln!("ERR: {e}");
                 }
                 anyhow::bail!("Validation failed with {} error(s)", errs.len());
+            }
+        }
+        Commands::Relocate { to, dry_run } => {
+            let report = relocate(&root_dir, &to, dry_run)?;
+            println!(
+                "{} {} -> {}",
+                if dry_run { "Would move" } else { "Moved" },
+                report.from.display(),
+                report.to.display()
+            );
+            println!("Paths updated in library.json: {}", report.library_paths);
+            println!("The old path stays as a link to the new folder.");
+            if !report.mentions.is_empty() {
+                println!("These files still name the old path (they work through the link):");
+                for p in &report.mentions {
+                    println!("  {}", p.display());
+                }
             }
         }
         Commands::List {

@@ -1,9 +1,10 @@
+use crate::agents::{Agent, AgentHomes};
 use crate::common::{
     AGENTS_MD_MAX_BYTES, AGENTS_MD_WARN_BYTES, is_reparse_or_symlink, strip_verbatim,
 };
-use crate::model::SyncStatusReport;
+use crate::model::{SyncScope, SyncStatusReport};
 use anyhow::{Context, Result, bail};
-use std::collections::BTreeSet;
+use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -28,153 +29,212 @@ pub fn default_agent_instructions_source() -> Option<PathBuf> {
         .filter(|p| p.join("rules").join("AGENTS.md").is_file())
 }
 
-pub fn check_sync_status(source: &Path, target: &Path) -> Result<SyncStatusReport> {
-    let abs_source = strip_verbatim(
+/// Compares the repository with what `sync.mjs` installed: the shared files, then each agent.
+pub fn check_sync_status(
+    source: &Path,
+    homes: &AgentHomes,
+    agents: &[Agent],
+) -> Result<SyncStatusReport> {
+    let source = strip_verbatim(
         fs::canonicalize(source)
             .with_context(|| format!("Missing Agent-Instructions source: {}", source.display()))?,
     );
-    let abs_target = if target.exists() {
-        strip_verbatim(fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf()))
-    } else {
-        target.to_path_buf()
-    };
-
-    let source_rules = abs_source.join("rules").join("AGENTS.md");
-    if !source_rules.is_file() {
-        bail!("Expected rules/AGENTS.md inside {}", abs_source.display());
+    let rules = source.join("rules").join("AGENTS.md");
+    if !rules.is_file() {
+        bail!("Expected rules/AGENTS.md inside {}", source.display());
     }
-    let agents_md_bytes = fs::metadata(&source_rules)?.len();
+    let agents_md_bytes = fs::metadata(&rules)?.len();
+    let repo = source.parent().unwrap_or(&source).to_path_buf();
 
-    let mut pairs: Vec<(String, PathBuf, PathBuf)> = Vec::new();
-    let config_root = abs_target.join("config");
-
-    pairs.push((
-        "AGENTS.md".to_string(),
-        source_rules,
-        abs_target.join("AGENTS.md"),
-    ));
-    pairs.push((
-        "config/hooks.json".to_string(),
-        abs_source.join("hooks").join("hooks.json"),
-        config_root.join("hooks.json"),
-    ));
-    pairs.push((
-        "config/hooks/safety-guard.mjs".to_string(),
-        abs_source.join("hooks").join("safety-guard.mjs"),
-        config_root.join("hooks").join("safety-guard.mjs"),
-    ));
-    pairs.push((
-        "config/hooks/long-work-ping.mjs".to_string(),
-        abs_source.join("hooks").join("long-work-ping.mjs"),
-        config_root.join("hooks").join("long-work-ping.mjs"),
-    ));
-    let finish_push = abs_source.join("scripts").join("finish-push.mjs");
-    if finish_push.is_file() {
-        pairs.push((
-            "config/scripts/finish-push.mjs".to_string(),
-            finish_push,
-            config_root.join("scripts").join("finish-push.mjs"),
-        ));
+    let mut scopes = vec![check_shared(&source, &repo, &homes.shared)?];
+    for agent in agents {
+        scopes.push(match agent {
+            Agent::Antigravity => check_antigravity(&source, &repo, &homes.gemini)?,
+            Agent::Claude => check_claude(&source, &repo, &homes.claude)?,
+        });
     }
-
-    let mut extra_in_managed = Vec::new();
-    let source_skills = abs_source.join("skills");
-    if source_skills.is_dir() {
-        let mut skill_dirs: Vec<PathBuf> = fs::read_dir(&source_skills)?
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .collect();
-        skill_dirs.sort();
-        for skill_dir in skill_dirs {
-            let Some(skill_name) = skill_dir.file_name().and_then(|n| n.to_str()) else {
-                continue;
-            };
-            let dest_skill_dir = config_root.join("skills").join(skill_name);
-            let src_files = collect_rel_files(&skill_dir);
-            let src_set: BTreeSet<String> = src_files.iter().cloned().collect();
-            for rel in &src_files {
-                pairs.push((
-                    format!("config/skills/{skill_name}/{rel}"),
-                    skill_dir.join(rel),
-                    dest_skill_dir.join(rel),
-                ));
-            }
-            if dest_skill_dir.is_dir() {
-                for dest_rel in collect_rel_files(&dest_skill_dir) {
-                    if !src_set.contains(&dest_rel) {
-                        extra_in_managed.push(format!("config/skills/{skill_name}/{dest_rel}"));
-                    }
-                }
-            }
-        }
-    }
-
-    let monorepo_actions = abs_source
-        .parent()
-        .map(|p| p.join("actions"))
-        .filter(|p| p.is_dir());
-    let source_actions = monorepo_actions.unwrap_or_else(|| abs_source.join("actions"));
-    if source_actions.is_dir() {
-        let mut entries: Vec<PathBuf> = fs::read_dir(&source_actions)?
-            .flatten()
-            .map(|e| e.path())
-            .collect();
-        entries.sort();
-        for entry in entries {
-            let Some(name) = entry
-                .file_name()
-                .and_then(|n| n.to_str())
-                .map(|s| s.to_string())
-            else {
-                continue;
-            };
-            if entry.is_file() {
-                let dst = config_root.join("actions").join(&name);
-                pairs.push((format!("config/actions/{name}"), entry, dst));
-            } else if entry.is_dir() {
-                for rel in collect_rel_files(&entry) {
-                    pairs.push((
-                        format!("config/actions/{name}/{rel}"),
-                        entry.join(&rel),
-                        config_root.join("actions").join(&name).join(&rel),
-                    ));
-                }
-            }
-        }
-    }
-
-    let mut modified = Vec::new();
-    let mut missing_in_target = Vec::new();
-    let checked_files = pairs.len();
-
-    for (label, src, dst) in pairs {
-        if !dst.is_file() {
-            missing_in_target.push(label);
-            continue;
-        }
-        let src_hash = hash_file(&src)?;
-        let dst_hash = hash_file(&dst)?;
-        if src_hash != dst_hash {
-            modified.push(label);
-        }
-    }
-
-    let in_sync =
-        modified.is_empty() && missing_in_target.is_empty() && extra_in_managed.is_empty();
-
     Ok(SyncStatusReport {
-        source: abs_source.to_string_lossy().replace('\\', "/"),
-        target: abs_target.to_string_lossy().replace('\\', "/"),
-        in_sync,
+        source: source.to_string_lossy().replace('\\', "/"),
+        in_sync: scopes.iter().all(|s| s.in_sync),
         agents_md_bytes,
         agents_md_warn: agents_md_bytes >= AGENTS_MD_WARN_BYTES,
         agents_md_over_cap: agents_md_bytes >= AGENTS_MD_MAX_BYTES,
-        checked_files,
-        modified,
-        missing_in_target,
-        extra_in_managed,
+        scopes,
     })
+}
+
+const HOOKS: [&str; 2] = ["safety-guard.mjs", "long-work-ping.mjs"];
+const CLAUDE_ADAPTER: &str = "claude-hook-adapter.mjs";
+
+struct Checker<'a> {
+    target: &'a Path,
+    scope: SyncScope,
+}
+
+impl<'a> Checker<'a> {
+    fn new(name: &str, target: &'a Path) -> Self {
+        Self {
+            target,
+            scope: SyncScope {
+                name: name.to_string(),
+                target: target.to_string_lossy().replace('\\', "/"),
+                in_sync: true,
+                checked_files: 0,
+                modified: Vec::new(),
+                missing_in_target: Vec::new(),
+                extra_in_managed: Vec::new(),
+            },
+        }
+    }
+
+    /// The installed file must be identical to `src`.
+    fn same(&mut self, src: &Path, rel: String) -> Result<()> {
+        let expected = hash_file(src)?;
+        self.matches(rel, |bytes| blake3::hash(bytes) == expected);
+        Ok(())
+    }
+
+    /// The installed file must exist and satisfy `ok` (for generated or merged files).
+    fn matches(&mut self, rel: String, ok: impl Fn(&[u8]) -> bool) {
+        self.scope.checked_files += 1;
+        match fs::read(self.target.join(&rel)) {
+            Ok(bytes) if ok(&bytes) => {}
+            Ok(_) => self.scope.modified.push(rel),
+            Err(_) => self.scope.missing_in_target.push(rel),
+        }
+    }
+
+    fn skills(&mut self, source: &Path, prefix: &str) -> Result<()> {
+        let skills = source.join("skills");
+        for name in sorted_names(&skills, Path::is_dir) {
+            let files = collect_rel_files(&skills.join(&name));
+            for rel in &files {
+                let src = skills.join(&name).join(rel);
+                self.same(&src, format!("{prefix}/{name}/{rel}"))?;
+            }
+            let dest = self.target.join(prefix).join(&name);
+            for rel in collect_rel_files(&dest) {
+                if !files.contains(&rel) {
+                    self.scope
+                        .extra_in_managed
+                        .push(format!("{prefix}/{name}/{rel}"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn done(mut self) -> SyncScope {
+        self.scope.in_sync = self.scope.modified.is_empty()
+            && self.scope.missing_in_target.is_empty()
+            && self.scope.extra_in_managed.is_empty();
+        self.scope
+    }
+}
+
+fn check_shared(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> {
+    let mut c = Checker::new("shared", target);
+    for hook in HOOKS {
+        c.same(&source.join("hooks").join(hook), format!("hooks/{hook}"))?;
+    }
+    c.same(
+        &repo.join("claude").join("hooks").join(CLAUDE_ADAPTER),
+        format!("hooks/{CLAUDE_ADAPTER}"),
+    )?;
+    for script in ["finish-push.mjs", "vibemaxxer.mjs"] {
+        c.same(
+            &source.join("scripts").join(script),
+            format!("scripts/{script}"),
+        )?;
+    }
+    for name in action_files(repo) {
+        c.same(&repo.join("actions").join(&name), format!("actions/{name}"))?;
+    }
+    Ok(c.done())
+}
+
+fn check_antigravity(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> {
+    let mut c = Checker::new(Agent::Antigravity.id(), target);
+    c.same(&source.join("rules/AGENTS.md"), "AGENTS.md".to_string())?;
+    c.same(
+        &source.join("hooks/hooks.json"),
+        "config/hooks.json".to_string(),
+    )?;
+    c.skills(source, "config/skills")?;
+    // Copies kept at the locations used before ~/.vibemaxxer.
+    for hook in HOOKS {
+        c.same(
+            &source.join("hooks").join(hook),
+            format!("config/hooks/{hook}"),
+        )?;
+    }
+    c.same(
+        &source.join("scripts/finish-push.mjs"),
+        "config/scripts/finish-push.mjs".to_string(),
+    )?;
+    for name in action_files(repo) {
+        c.same(
+            &repo.join("actions").join(&name),
+            format!("config/actions/{name}"),
+        )?;
+    }
+    Ok(c.done())
+}
+
+fn check_claude(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> {
+    let mut c = Checker::new(Agent::Claude.id(), target);
+    c.same(
+        &source.join("rules/AGENTS.md"),
+        "vibemaxxer/AGENTS.md".to_string(),
+    )?;
+    c.same(
+        &repo.join("claude/rules/CLAUDE-OVERLAY.md"),
+        "vibemaxxer/CLAUDE-OVERLAY.md".to_string(),
+    )?;
+    c.skills(source, "skills")?;
+    // These files also hold the user's own content, so only our part is checked.
+    c.matches("CLAUDE.md".to_string(), |bytes| {
+        let text = String::from_utf8_lossy(bytes);
+        text.contains("<!-- vibemaxxer:start")
+            && text.contains("vibemaxxer/AGENTS.md")
+            && text.contains("vibemaxxer/CLAUDE-OVERLAY.md")
+    });
+    c.matches("settings.json".to_string(), |bytes| {
+        serde_json::from_slice::<Value>(bytes).is_ok_and(|settings| {
+            ["PreToolUse", "UserPromptSubmit", "Stop"].iter().all(|event| {
+                settings["hooks"][event]
+                    .to_string()
+                    .contains(".vibemaxxer/hooks/claude-hook-adapter.mjs")
+            })
+        })
+    });
+    for name in action_files(repo) {
+        if !name.eq_ignore_ascii_case("readme.md") {
+            let playbook = format!(".vibemaxxer/actions/{name}");
+            c.matches(format!("commands/vm-{name}"), |bytes| {
+                String::from_utf8_lossy(bytes).contains(&playbook)
+            });
+        }
+    }
+    Ok(c.done())
+}
+
+fn action_files(repo: &Path) -> Vec<String> {
+    let mut names = sorted_names(&repo.join("actions"), Path::is_file);
+    names.retain(|n| n.ends_with(".md"));
+    names
+}
+
+fn sorted_names(dir: &Path, keep: fn(&Path) -> bool) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| keep(&e.path()))
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    names.sort();
+    names
 }
 
 fn hash_file(path: &Path) -> Result<blake3::Hash> {

@@ -1,8 +1,10 @@
+use pharos::agents::{AgentArg, AgentHomes};
 use pharos::doctor::{check_mcp_config, check_venv};
 use pharos::env_check::audit_env_files;
 use pharos::sync_check::check_sync_status;
-use pharos::tokens::run_token_audit;
+use pharos::tokens::{run_claude_token_audit, run_token_audit};
 use std::fs;
+use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 #[test]
@@ -37,43 +39,148 @@ fn env_diff_never_leaks_secret_values() {
     assert_eq!(pair.duplicate_keys, vec!["API_KEY"]);
 }
 
-#[test]
-fn sync_status_detects_in_sync_modified_and_missing() {
+fn put(root: &Path, rel: &str, body: &str) {
+    let p = root.join(rel);
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, body).unwrap();
+}
+
+/// A small repository plus a home folder holding everything sync.mjs would install from it.
+fn synced_home() -> (TempDir, PathBuf, PathBuf) {
     let tmp = TempDir::new().unwrap();
-    let src = tmp.path().join("Agent-Instructions");
-    let dst = tmp.path().join(".gemini");
-
-    fs::create_dir_all(src.join("rules")).unwrap();
-    fs::create_dir_all(src.join("hooks")).unwrap();
-    fs::create_dir_all(src.join("scripts")).unwrap();
-    fs::create_dir_all(src.join("skills/demo")).unwrap();
-    fs::create_dir_all(dst.join("config/hooks")).unwrap();
-    fs::create_dir_all(dst.join("config/scripts")).unwrap();
-    fs::create_dir_all(dst.join("config/skills/demo")).unwrap();
-
-    let files = [
-        ("rules/AGENTS.md", "AGENTS.md", "# Rules\n"),
-        ("hooks/hooks.json", "config/hooks.json", "{}\n"),
-        ("hooks/safety-guard.mjs", "config/hooks/safety-guard.mjs", "// guard\n"),
-        ("hooks/long-work-ping.mjs", "config/hooks/long-work-ping.mjs", "// ping\n"),
-        ("scripts/finish-push.mjs", "config/scripts/finish-push.mjs", "// push\n"),
-        ("skills/demo/SKILL.md", "config/skills/demo/SKILL.md", "# Skill\n"),
+    let (repo, home) = (tmp.path().join("repo"), tmp.path().join("home"));
+    let copies: [(&str, &[&str]); 9] = [
+        (
+            "Agent-Instructions/rules/AGENTS.md",
+            &[".gemini/AGENTS.md", ".claude/vibemaxxer/AGENTS.md"],
+        ),
+        (
+            "Agent-Instructions/hooks/hooks.json",
+            &[".gemini/config/hooks.json"],
+        ),
+        (
+            "Agent-Instructions/hooks/safety-guard.mjs",
+            &[
+                ".vibemaxxer/hooks/safety-guard.mjs",
+                ".gemini/config/hooks/safety-guard.mjs",
+            ],
+        ),
+        (
+            "Agent-Instructions/hooks/long-work-ping.mjs",
+            &[
+                ".vibemaxxer/hooks/long-work-ping.mjs",
+                ".gemini/config/hooks/long-work-ping.mjs",
+            ],
+        ),
+        (
+            "claude/hooks/claude-hook-adapter.mjs",
+            &[".vibemaxxer/hooks/claude-hook-adapter.mjs"],
+        ),
+        (
+            "Agent-Instructions/scripts/finish-push.mjs",
+            &[
+                ".vibemaxxer/scripts/finish-push.mjs",
+                ".gemini/config/scripts/finish-push.mjs",
+            ],
+        ),
+        (
+            "Agent-Instructions/scripts/vibemaxxer.mjs",
+            &[".vibemaxxer/scripts/vibemaxxer.mjs"],
+        ),
+        (
+            "Agent-Instructions/skills/demo/SKILL.md",
+            &[
+                ".gemini/config/skills/demo/SKILL.md",
+                ".claude/skills/demo/SKILL.md",
+            ],
+        ),
+        (
+            "actions/tidy.md",
+            &[
+                ".vibemaxxer/actions/tidy.md",
+                ".gemini/config/actions/tidy.md",
+            ],
+        ),
     ];
-    for (s, d, body) in files {
-        fs::write(src.join(s), body).unwrap();
-        fs::write(dst.join(d), body).unwrap();
+    for (src, dests) in copies {
+        put(&repo, src, src);
+        for d in dests {
+            put(&home, d, src);
+        }
     }
+    put(&repo, "claude/rules/CLAUDE-OVERLAY.md", "overlay");
+    put(&home, ".claude/vibemaxxer/CLAUDE-OVERLAY.md", "overlay");
+    put(
+        &home,
+        ".claude/CLAUDE.md",
+        "# Mine\n<!-- vibemaxxer:start -->\n@C:/x/vibemaxxer/AGENTS.md\n@C:/x/vibemaxxer/CLAUDE-OVERLAY.md\n<!-- vibemaxxer:end -->\n",
+    );
+    let hook = serde_json::json!([{ "hooks": [{ "command": "ant C:/x/.vibemaxxer/hooks/claude-hook-adapter.mjs" }] }]);
+    put(
+        &home,
+        ".claude/settings.json",
+        &serde_json::json!({ "hooks": { "PreToolUse": hook, "UserPromptSubmit": hook, "Stop": hook } })
+            .to_string(),
+    );
+    put(
+        &home,
+        ".claude/commands/vm-tidy.md",
+        "Follow C:/x/.vibemaxxer/actions/tidy.md",
+    );
+    (tmp, repo.join("Agent-Instructions"), home)
+}
 
-    let clean = check_sync_status(&src, &dst).unwrap();
-    assert!(clean.in_sync);
-    assert_eq!(clean.checked_files, 6);
+#[test]
+fn sync_status_covers_shared_files_and_each_agent() {
+    let (_tmp, source, home) = synced_home();
+    let homes = AgentHomes::under(&home);
+    let check = |agent| check_sync_status(&source, &homes, &homes.select(agent)).unwrap();
 
-    fs::write(dst.join("AGENTS.md"), "# Stale Rules\n").unwrap();
-    fs::remove_file(dst.join("config/scripts/finish-push.mjs")).unwrap();
-    let drifted = check_sync_status(&src, &dst).unwrap();
-    assert!(!drifted.in_sync);
-    assert_eq!(drifted.modified, vec!["AGENTS.md"]);
-    assert_eq!(drifted.missing_in_target, vec!["config/scripts/finish-push.mjs"]);
+    let clean = check(None);
+    let names: Vec<&str> = clean.scopes.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["shared", "antigravity", "claude"]);
+    assert!(clean.in_sync, "{clean:?}");
+
+    // Drift in one agent is reported there and nowhere else.
+    put(&home, ".gemini/AGENTS.md", "stale");
+    fs::remove_file(home.join(".vibemaxxer/scripts/finish-push.mjs")).unwrap();
+    put(&home, ".claude/skills/demo/old.md", "leftover");
+    put(&home, ".claude/settings.json", "{}");
+    let drift = check(Some(AgentArg::All));
+    assert!(!drift.in_sync);
+    assert_eq!(drift.scopes[0].missing_in_target, ["scripts/finish-push.mjs"]);
+    assert_eq!(drift.scopes[1].modified, ["AGENTS.md"]);
+    assert_eq!(drift.scopes[2].modified, ["settings.json"]);
+    assert_eq!(drift.scopes[2].extra_in_managed, ["skills/demo/old.md"]);
+
+    let one = check(Some(AgentArg::Antigravity));
+    assert_eq!(one.scopes.len(), 2);
+}
+
+#[test]
+fn claude_token_audit_follows_imports_once_and_counts_descriptions() {
+    let tmp = TempDir::new().unwrap();
+    let (ws, claude) = (tmp.path().join("ws"), tmp.path().join(".claude"));
+    let rules = claude.join("vibemaxxer/AGENTS.md");
+    put(&claude, "vibemaxxer/AGENTS.md", &"r".repeat(1000));
+    let import = format!("@{}\n", rules.display());
+    put(&claude, "CLAUDE.md", &import);
+    // Imports its rules, and itself, which must not loop.
+    put(&ws, "CLAUDE.md", "@AGENTS.md\n@CLAUDE.md\n@missing.md\n");
+    put(&ws, "AGENTS.md", &"w".repeat(500));
+    put(&claude, "skills/demo/SKILL.md", "---\nname: demo\n---\nlong body");
+    put(&claude, "commands/vm-tidy.md", "---\ndescription: x\n---\nlong body");
+
+    let report = run_claude_token_audit(&ws, &claude, 3);
+    assert_eq!((report.skills, report.commands), (1, 1));
+    let labels: Vec<&str> = report
+        .per_turn_breakdown
+        .iter()
+        .map(|i| i.label.as_str())
+        .collect();
+    assert_eq!(labels[..2], ["Global AGENTS.md", "Workspace AGENTS.md"]);
+    assert_eq!(labels.len(), 6, "{labels:?}");
+    assert!(report.per_turn_fixed_bytes < 1000 + 500 + import.len() as u64 + 150);
 }
 
 #[test]
@@ -96,11 +203,32 @@ fn doctor_checks_mcp_paths_and_broken_venv() {
     )
     .unwrap();
 
-    let checks = check_mcp_config(&mcp_cfg);
+    let checks = check_mcp_config("antigravity", &mcp_cfg);
     let json = serde_json::to_string(&checks).unwrap();
     assert!(!json.contains("TOP_SECRET"), "MCP env secrets must never appear");
     assert!(checks.iter().find(|c| c.server == "good").unwrap().ok);
     assert!(!checks.iter().find(|c| c.server == "broken").unwrap().ok);
+
+    // Claude Code: user-level servers plus those of projects that still exist.
+    let claude_json = tmp.path().join(".claude.json");
+    let server = serde_json::json!({ "command": "ant", "args": [missing.to_string_lossy()], "env": { "TOKEN": "TOP_SECRET" } });
+    fs::write(
+        &claude_json,
+        serde_json::json!({
+            "mcpServers": { "user": server },
+            "projects": {
+                tmp.path().to_string_lossy(): { "mcpServers": { "project": server } },
+                "C:/gone/project": { "mcpServers": { "stale": server } }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let checks = check_mcp_config("claude", &claude_json);
+    let names: Vec<&str> = checks.iter().map(|c| c.server.as_str()).collect();
+    assert_eq!(names, ["user", "project"]);
+    assert!(checks.iter().all(|c| !c.ok && c.agent == "claude"));
+    assert!(!serde_json::to_string(&checks).unwrap().contains("TOP_SECRET"));
 
     let broken_venv = tmp.path().join(".venv");
     fs::create_dir_all(&broken_venv).unwrap();

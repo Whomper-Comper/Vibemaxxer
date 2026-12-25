@@ -2,11 +2,13 @@ use crate::common::{
     AGENTS_MD_MAX_BYTES, AGENTS_MD_WARN_BYTES, SKILL_HEADER_WARN_BYTES,
     WORKSPACE_AGENTS_WARN_BYTES, est_tokens, is_reparse_or_symlink, norm_slashes, strip_verbatim,
 };
-use crate::model::{BrainDiskSummary, McpServerAudit, SkillAudit, TokenAuditReport, TokenItem};
+use crate::model::{
+    BrainDiskSummary, ClaudeTokenReport, McpServerAudit, SkillAudit, TokenAuditReport, TokenItem,
+};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub fn run_token_audit(workspace: &Path, gemini_root: &Path, top_n: usize) -> TokenAuditReport {
     let abs_ws = strip_verbatim(
@@ -217,6 +219,153 @@ pub fn run_token_audit(workspace: &Path, gemini_root: &Path, top_n: usize) -> To
         mcp_servers,
         brain_disk,
         recommendations,
+    }
+}
+
+/// Claude Code: CLAUDE.md files with their `@` imports, and skill and command descriptions.
+/// Plugins, MCP tools and the built-in prompt are not on disk in a countable form.
+pub fn run_claude_token_audit(
+    workspace: &Path,
+    claude_root: &Path,
+    top_n: usize,
+) -> ClaudeTokenReport {
+    let ws = strip_verbatim(fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf()));
+    let mut items = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (category, file) in [
+        ("global_rules", claude_root.join("CLAUDE.md")),
+        ("workspace_rules", ws.join("CLAUDE.md")),
+        ("workspace_rules", ws.join(".claude").join("CLAUDE.md")),
+        ("workspace_rules", ws.join("CLAUDE.local.md")),
+    ] {
+        add_with_imports(category, &file, 0, &mut seen, &mut items);
+    }
+
+    let mut skills = Vec::new();
+    collect_skills(&claude_root.join("skills"), "user", &mut skills);
+    collect_skills(&ws.join(".claude").join("skills"), "project", &mut skills);
+    let mut long = Vec::new();
+    for s in &skills {
+        if s.frontmatter_bytes > SKILL_HEADER_WARN_BYTES {
+            long.push(s.name.clone());
+        }
+        items.push(token_item(
+            "skill_idle",
+            format!("Skill '{}' description ({})", s.name, s.source),
+            format!("skills/{}/SKILL.md", s.name),
+            s.frontmatter_bytes,
+        ));
+    }
+    let mut commands = 0;
+    for dir in [claude_root.join("commands"), ws.join(".claude").join("commands")] {
+        for ent in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = ent.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("md") {
+                continue;
+            }
+            let Ok(raw) = fs::read_to_string(&path) else {
+                continue;
+            };
+            commands += 1;
+            let name = ent.file_name().to_string_lossy().replace(".md", "");
+            items.push(token_item(
+                "command_idle",
+                format!("Command '/{name}' description"),
+                norm_slashes(&path),
+                extract_frontmatter_bytes(&raw),
+            ));
+        }
+    }
+
+    items.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.label.cmp(&b.label)));
+    let bytes = items.iter().map(|i| i.bytes).sum();
+    let mut recommendations = Vec::new();
+    for item in items.iter().filter(|i| i.category.ends_with("_rules")) {
+        if item.bytes >= AGENTS_MD_WARN_BYTES {
+            recommendations.push(format!(
+                "{} is {} B; move details into skills or docs.",
+                item.label, item.bytes
+            ));
+        }
+    }
+    if !long.is_empty() {
+        long.sort();
+        recommendations.push(format!(
+            "{} skill(s) have descriptions over {SKILL_HEADER_WARN_BYTES} B ({}); shorter ones cost less in every conversation.",
+            long.len(),
+            long.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if recommendations.is_empty() {
+        recommendations.push("Instruction files and descriptions look lean.".to_string());
+    }
+    ClaudeTokenReport {
+        workspace: norm_slashes(&ws),
+        claude_root: norm_slashes(claude_root),
+        per_turn_fixed_bytes: bytes,
+        per_turn_fixed_tokens: est_tokens(bytes),
+        skills: skills.len(),
+        commands,
+        top_hogs: items.iter().take(top_n.max(1)).cloned().collect(),
+        per_turn_breakdown: items,
+        recommendations,
+    }
+}
+
+fn token_item(category: &str, label: String, path: String, bytes: u64) -> TokenItem {
+    TokenItem {
+        category: category.to_string(),
+        label,
+        path,
+        bytes,
+        est_tokens: est_tokens(bytes),
+    }
+}
+
+/// Adds a CLAUDE.md file and the files it imports with `@path` (up to 5 levels, as Claude Code does).
+fn add_with_imports(
+    category: &str,
+    file: &Path,
+    depth: usize,
+    seen: &mut BTreeSet<PathBuf>,
+    items: &mut Vec<TokenItem>,
+) {
+    let Ok(real) = fs::canonicalize(file) else {
+        return;
+    };
+    let Ok(text) = fs::read_to_string(&real) else {
+        return;
+    };
+    if !seen.insert(real) {
+        return;
+    }
+    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let scope = if category == "global_rules" {
+        "Global"
+    } else {
+        "Workspace"
+    };
+    items.push(token_item(
+        category,
+        format!("{scope} {name}"),
+        norm_slashes(file),
+        text.len() as u64,
+    ));
+    if depth >= 5 {
+        return;
+    }
+    let base = file.parent().unwrap_or(Path::new("."));
+    for import in text.lines().filter_map(|l| l.trim().strip_prefix('@')) {
+        let import = import.trim();
+        let path = match import.strip_prefix("~/") {
+            Some(rest) => std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .map(|h| PathBuf::from(h).join(rest))
+                .unwrap_or_default(),
+            // join() keeps absolute imports as they are.
+            None => base.join(import),
+        };
+        add_with_imports(category, &path, depth + 1, seen, items);
     }
 }
 

@@ -2,7 +2,7 @@
 name = "pharos"
 version = "0.1.0"
 edition = "2024"
-description = "Pharos — read-only .env key diff, ~/.gemini BLAKE3 sync-status, toolchain/MCP/.venv doctor & Antigravity token auditor CLI"
+description = "Pharos — read-only .env key diff, agent sync-status, toolchain/MCP/.venv doctor & token auditor CLI"
 
 [lib]
 name = "pharos"
