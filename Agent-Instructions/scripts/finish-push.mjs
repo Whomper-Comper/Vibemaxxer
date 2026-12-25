@@ -2,7 +2,7 @@
 /**
  * finish-push.mjs — Fast, safe GitHub commit/push + post-push cleanup workflow for Antigravity agents.
  *
- * Deployed globally to: %USERPROFILE%\.gemini\config\scripts\finish-push.mjs
+ * Deployed globally to: %USERPROFILE%\.vibemaxxer\scripts\finish-push.mjs
  * Source of truth     : Agent-Instructions/scripts/finish-push.mjs
  *
  * Subcommands:

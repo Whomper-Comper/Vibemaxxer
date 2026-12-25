@@ -1,30 +1,31 @@
-# Action: Clean Up Computer, Dev Caches & Antigravity Files
+# Action: Clean Up Computer, Dev Caches & Agent Data
 
-> **Purpose:** Safely reclaim gigabytes of disk space on Windows across project build artifacts (preserving all compiled release `.exe`s), developer & Windows caches, Antigravity (`%USERPROFILE%\.gemini`) chat media/scratch/backups/worktrees, and optional unused local AI models — without snooping into personal files or breaking active projects.
+> **Summary:** Free disk space from build output, developer caches and old agent data, keeping release EXEs and chats
+> **Purpose:** Safely reclaim gigabytes of disk space on Windows across project build artifacts (preserving all compiled release `.exe`s), developer & Windows caches, coding agents (`%USERPROFILE%\.gemini`, `%USERPROFILE%\.claude`) chat media/scratch/backups/worktrees, and optional unused local AI models — without snooping into personal files or breaking active projects.
 > **Default Mode:** Plan-first (`/plan`) — measures sizes read-only and splits candidates into Tier 1 (zero-risk), Tier 2 (opt-in with trade-offs), and Tier 3 (informational only) before deleting anything.
 
 ---
 
 ## Quick Prompts (Copy & Paste)
 
-### 1. Full Quick Disk & Antigravity Cleanup (Recommended — Plan First)
+### 1. Full Quick Disk & Agent Data Cleanup (Recommended — Plan First)
 ```text
-/plan Follow %USERPROFILE%\.gemini\config\actions\clean-computer-and-antigravity.md. Scan project build artifacts, standard Windows/dev caches, and %USERPROFILE%\.gemini bloat without snooping into personal files. Preserve all compiled release .exes, Git repos, .md plans, and transcripts, and give me a tiered cleanup plan before deleting anything.
+/plan Follow %USERPROFILE%\.vibemaxxer\actions\clean-computer-and-agents.md. Scan project build artifacts, standard Windows/dev caches, and %USERPROFILE%\.gemini / %USERPROFILE%\.claude bloat without snooping into personal files. Preserve all compiled release .exes, Git repos, .md plans, and transcripts, and give me a tiered cleanup plan before deleting anything.
 ```
 
 ### 2. Antigravity (`~/.gemini`) Cleanup Only
 ```text
-/plan Follow %USERPROFILE%\.gemini\config\actions\clean-computer-and-antigravity.md (Antigravity ~/.gemini pass only). Measure brain temp media, scratch folders, old browser recordings, stale legacy backups, and orphaned worktrees while strictly preserving the active chat, all .md plans/walkthroughs, .jsonl transcripts, conversations/, config/, and AGENTS.md.
+/plan Follow %USERPROFILE%\.vibemaxxer\actions\clean-computer-and-agents.md (Antigravity ~/.gemini pass only). Measure brain temp media, scratch folders, old browser recordings, stale legacy backups, and orphaned worktrees while strictly preserving the active chat, all .md plans/walkthroughs, .jsonl transcripts, conversations/, config/, and AGENTS.md.
 ```
 
 ### 3. Surgical Dev Build Artifacts & Caches Only
 ```text
-/plan Follow %USERPROFILE%\.gemini\config\actions\clean-computer-and-antigravity.md (Tier 1 dev caches & surgical build artifacts only). Clean Rust target\debug and intermediate target\release artifacts while preserving every target\release\*.exe, plus .next/dist caches, pip/npm/pnpm/Cargo caches, CrashDumps, and unlocked Temp files.
+/plan Follow %USERPROFILE%\.vibemaxxer\actions\clean-computer-and-agents.md (Tier 1 dev caches & surgical build artifacts only). Clean Rust target\debug and intermediate target\release artifacts while preserving every target\release\*.exe, plus .next/dist caches, pip/npm/pnpm/Cargo caches, CrashDumps, and unlocked Temp files.
 ```
 
 ### 4. Local AI Models & GPU Stack Cleanup (Cloud / Colab Migration)
 ```text
-/plan Follow %USERPROFILE%\.gemini\config\actions\clean-computer-and-antigravity.md and also audit cached local AI/speech models (%USERPROFILE%\.cache\whisper, huggingface, torch, ollama) and heavy local GPU Python packages I no longer need now that I train in the cloud/Colab — while preserving all project datasets, SQLite catalogs, MCP servers, and export scripts.
+/plan Follow %USERPROFILE%\.vibemaxxer\actions\clean-computer-and-agents.md and also audit cached local AI/speech models (%USERPROFILE%\.cache\whisper, huggingface, torch, ollama) and heavy local GPU Python packages I no longer need now that I train in the cloud/Colab — while preserving all project datasets, SQLite catalogs, MCP servers, and export scripts.
 ```
 
 ---
@@ -34,7 +35,7 @@
 ### 1. Hard Safety Guardrails & Exclusions
 
 - **Surgical Release `.exe` Preservation (Rule 3 & Rule 16)**:
-  - **NEVER** run blanket `cargo clean` or delete `target\release\*.exe` on projects with compiled launchers/tools (e.g., `antigravity-sync.exe`, `antigravity-library.exe`, `local-bot-panel.exe`, or active CLI tools).
+  - **NEVER** run blanket `cargo clean` or delete `target\release\*.exe` on projects with compiled launchers/tools (e.g., `project-sync.exe`, `project-library.exe`, `local-bot-panel.exe`, or active CLI tools).
   - Instead, clean **surgically**: remove `target\debug\` and ONLY intermediate release directories/files (`target\release\{deps, build, incremental, .fingerprint}`, `target\release\*.pdb`, `target\release\*.rlib`, `target\release\*.d`) while verifying every final `target\release\*.exe` remains intact.
 - **Hard `%USERPROFILE%\.gemini` Protections**:
   - **NEVER** delete:
@@ -43,6 +44,9 @@
     - `%USERPROFILE%\.gemini\antigravity\conversations\` and `conversation_summaries.db`
     - `%USERPROFILE%\.gemini\antigravity\mcp\` and `bin\`
     - `%USERPROFILE%\.gemini\config\`, `%USERPROFILE%\.gemini\AGENTS.md`, skills, plugins, hooks, or actions
+- **Hard `%USERPROFILE%\.claude` Protections**:
+  - **NEVER** delete `projects\` (transcripts and memory), `plans\`, `settings.json`, `CLAUDE.md`, `skills\`, `commands\`, `plugins\`, or `%USERPROFILE%\.claude.json`.
+  - Only old `vibemaxxer-backups\` folders are cleanup candidates (Tier 2); keep the newest one.
 - **Windows Junction & Symlink Loop Protection**:
   - **NEVER** recurse blindly into or delete Windows compatibility junctions (`AppData\Local\Application Data`, localized equivalents such as `AppData\Local\Dados de Aplicativos`, or any directory carrying `FileAttributes::ReparsePoint`). Always skip `ReparsePoint` folders during recursive scans and deletions.
 - **Git & Orphaned Worktree Safety (Rule 2)**:
@@ -52,7 +56,7 @@
     2. Check whether its `HEAD` commit exists in the parent repository.
     3. Only propose full removal + `git worktree prune` if **both** clean AND already merged/present in the parent repo. If unmerged commits or local edits exist, **never delete source files** — offer removing only `node_modules\` (or `target\debug\`) inside it and report the unmerged branch.
 - **Privacy & Source Code Boundaries (Rule 10 & Rule 14)**:
-  - Stay focused on known cache, build, and `~/.gemini` directories — do **not** snoop through personal documents, photos, or downloads.
+  - Stay focused on known cache, build, `~/.gemini` and `~/.claude` directories — do **not** snoop through personal documents, photos, or downloads.
   - Never delete `.git\`, source files, `.env`, `access-policy.toml`, SQLite databases, datasets, or user configs.
 
 ---
@@ -65,7 +69,7 @@ Fast path: run `magnetar audit --scope all --json` for parallel, junction-safe m
    ```powershell
    Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{N='UsedGB';E={[math]::Round($_.Used/1GB,2)}}, @{N='FreeGB';E={[math]::Round($_.Free/1GB,2)}}, @{N='TotalGB';E={[math]::Round(($_.Used+$_.Free)/1GB,2)}} | Format-Table -AutoSize
    ```
-2. **Project Build Artifacts (`Vibecode-QOL` & `%USERPROFILE%\Downloads\Antigravity`)**:
+2. **Project Build Artifacts (`Vibecode-QOL` & `%USERPROFILE%\Downloads\Projects`)**:
    - Measure `target` (split by `debug\` vs `release\` intermediates vs `release\*.exe`), `.next`, `.nuxt`, `dist\stage-*`, `__pycache__`, and duplicate project-local toolchains (`.tools\`).
    - Also check for superseded backup executables (e.g., `*.prev*.exe`) while confirming the active `.exe` is untouched.
 3. **Standard Windows & Developer Caches**:
@@ -80,7 +84,9 @@ Fast path: run `magnetar audit --scope all --json` for parallel, junction-safe m
      - `antigravity\browser_recordings\` and `antigravity\scratch\`
      - `antigravity\worktrees\` (check parent repo status & unmerged commits for each)
      - Dated legacy directories at `%USERPROFILE%\.gemini\` root (e.g., `antigravity-backup`, `antigravity-ide`, `antigravity-browser-profile`) with exact `LastWriteTime`
-5. **Optional AI Model & Local GPU Stack (Only When Relevant / Requested)**:
+5. **Claude Code (`%USERPROFILE%\.claude`) Breakdown**:
+   - Measure `vibemaxxer-backups\` and report the size of `projects\` for information only.
+6. **Optional AI Model & Local GPU Stack (Only When Relevant / Requested)**:
    - Measure `%USERPROFILE%\.cache\whisper`, `%USERPROFILE%\.cache\huggingface`, `%USERPROFILE%\.cache\torch`, and check heavy global Python GPU packages (`torch`, `torchaudio`, `transformers`, `openai-whisper`, `faster-whisper`, etc.) while mapping which local `.venv`s, catalogs, or MCP servers must stay intact.
 
 ---
@@ -118,7 +124,7 @@ Wait for explicit user approval (and Tier 2 choices) before executing Phase 3.
    - `Clear-RecycleBin -Force` (only if approved)
    - `git worktree remove <path>` (never `--force`) + `git worktree prune` (only for verified-clean, verified-merged worktrees)
 4. For Python `.venv`/global uninstalls (if approved), uninstall ONLY the approved GPU/STT packages and verify remaining project `.venv` imports afterward.
-5. **Optional Pass 3**: If the user also wants to hunt exact duplicate files, empty folders, or stale `.bak` files after freeing build/cache space, chain into `%USERPROFILE%\.gemini\config\actions\duplicate-and-tidiness-audit.md`.
+5. **Optional Pass 3**: If the user also wants to hunt exact duplicate files, empty folders, or stale `.bak` files after freeing build/cache space, chain into `%USERPROFILE%\.vibemaxxer\actions\duplicate-and-tidiness-audit.md`.
 
 ---
 
@@ -130,6 +136,6 @@ Run and report exact before/after proof:
 2. **Preserved Binary Check**: Confirm every preserved `target\release\*.exe` exists and has size `> 0`.
 3. **`~/.gemini` Integrity Check**: Confirm `config\`, `AGENTS.md`, `antigravity\conversations\`, `conversation_summaries.db`, and the active conversation folder are intact, plus report new total size of `%USERPROFILE%\.gemini`.
 4. **Library & Repo Health**:
-   - Run `antigravity-sync.exe validate` (if present) and confirm exit `0`.
+   - Run `project-sync validate` (if present) and confirm exit `0`.
    - Run `git status -s` in active workspaces (e.g., `Vibecode-QOL`) to confirm zero tracked files were touched.
    - If any Python packages were uninstalled, run an import smoke test on affected local `.venv`s (e.g., MCP servers / web GUIs).

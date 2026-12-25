@@ -1,5 +1,6 @@
 # Action: Read-Only Duplicate & Tidiness Audit
 
+> **Summary:** Find duplicate files, empty folders and stale backups without deleting anything
 > **Purpose:** Scan user folders read-only for exact duplicate files (BLAKE3), stale empty folders, stray 0-byte files, and leftover `.bak`/temp files, filter out developer/game false positives, and present a safe grouped `/plan` before touching a single file.
 > **Default Mode:** Strictly read-only `/plan` — NEVER auto-deletes files during scanning.
 
@@ -9,12 +10,12 @@
 
 ### 1. Full Read-Only Duplicate & Tidiness Audit (Recommended — Plan First)
 ```text
-/plan Follow %USERPROFILE%\.gemini\config\actions\duplicate-and-tidiness-audit.md. Run a read-only duplicate file, empty folder, empty file, and stale .bak scan across my user folders (excluding .git, node_modules, target, .venv, __pycache__), filter out game/app/project false positives, and produce a grouped plan without deleting anything.
+/plan Follow %USERPROFILE%\.vibemaxxer\actions\duplicate-and-tidiness-audit.md. Run a read-only duplicate file, empty folder, empty file, and stale .bak scan across my user folders (excluding .git, node_modules, target, .venv, __pycache__), filter out game/app/project false positives, and produce a grouped plan without deleting anything.
 ```
 
 ### 2. Targeted Single-Folder Duplicate Scan
 ```text
-/plan Follow %USERPROFILE%\.gemini\config\actions\duplicate-and-tidiness-audit.md on <TARGET_FOLDER> only. Find exact duplicate files and stale junk read-only, filter false positives, and give me a pickable Keep vs. Remove plan before touching anything.
+/plan Follow %USERPROFILE%\.vibemaxxer\actions\duplicate-and-tidiness-audit.md on <TARGET_FOLDER> only. Find exact duplicate files and stale junk read-only, filter false positives, and give me a pickable Keep vs. Remove plan before touching anything.
 ```
 
 ---
@@ -44,8 +45,7 @@ Choose the cleanest available read-only scanner in this order:
 1. **Local Cut-Down CLI (Preferred if available)**:
    - Check if a local `czkawka-lite-cli.exe` exists under `Vibecode-QOL\utils\` (or on `PATH`). If present, run it directly with zero external downloads.
 2. **Portable Upstream Czkawka CLI (Fallback)**:
-   - If no local scanner binary is installed, download the official portable Windows CLI (`windows_czkawka_cli.exe`) from `https://github.com/qarmin/czkawka/releases` strictly into the current conversation's scratch folder:
-     `%USERPROFILE%\.gemini\antigravity\brain\<conversation-id>\scratch\windows_czkawka_cli.exe`
+   - If no local scanner binary is installed, download the official portable Windows CLI (`windows_czkawka_cli.exe`) from `https://github.com/qarmin/czkawka/releases` strictly into the current session's scratch folder (Antigravity: `%USERPROFILE%\.gemini\antigravity\brain\<conversation-id>\scratch\`; Claude Code: the scratchpad directory it names).
    - Never drop temporary scanner binaries into project repos, `Downloads`, or `PATH`, and include cleanup of the temp binary + scan reports as **Group 4** in the `/plan`.
 
 ---
@@ -63,7 +63,7 @@ Choose the cleanest available read-only scanner in this order:
    - Separate real wasted space from excluded false positives.
    - Verify exact SHA-256/BLAKE3 hash equality before listing any duplicate pair.
    - Check `git ls-files` and project references (Markdown/HTML links, scripts) for any candidate inside a coding project so referenced docs/figures are preserved.
-   - Note if an empty group folder inside `%USERPROFILE%\Downloads\Antigravity\` has stale entries in `library.json` (which can be pruned cleanly with `antigravity-sync.exe sync --prune`).
+   - Note if an empty group folder inside `%USERPROFILE%\Downloads\Projects\` has stale entries in `library.json` (which can be pruned cleanly with `project-sync sync --prune`).
 
 ---
 
@@ -76,7 +76,7 @@ Present a clear implementation plan artifact (`RequestFeedback: true`) containin
 3. **Pickable Cleanup Groups**:
    - **Group 1 — Safest Tidiness**: Stale build staging folders (`dist\stage-*`), stale 0-byte PID lock files (e.g., `Videos\NVIDIA\.lock_*`), and superseded pre-migration `.bak` config backups.
    - **Group 2 — Reviewable Verified Duplicates (Pick Individually)**: Each group lists exact **Keep** path vs. **Remove** path(s), file size, and why the kept copy is primary.
-   - **Group 3 — Stale Empty Folders & 0-Byte Stubs**: Confirmed orphaned empty directories and empty stray files (+ optional `antigravity-sync.exe sync --prune` if an empty library group is removed).
+   - **Group 3 — Stale Empty Folders & 0-Byte Stubs**: Confirmed orphaned empty directories and empty stray files (+ optional `project-sync sync --prune` if an empty library group is removed).
    - **Group 4 — Temporary Scanner Cleanup**: Remove `scratch\windows_czkawka_cli.exe` and temporary `czkawka_*.txt` reports once review/execution is finished (if portable fallback was used).
 4. **Links to Raw Reports** in `scratch\` so the user can inspect full raw output if desired.
 
@@ -95,6 +95,6 @@ Wait for explicit group selection/approval before executing Phase 4.
 3. **Preserved Exclusions Check**:
    - Assert every key preserved binary, kept duplicate, sentinel marker (`.libraryignore`), and game save backup still exists intact.
 4. **Library Sync Check (If Applicable)**:
-   - If an empty `%USERPROFILE%\Downloads\Antigravity\<group>` folder was removed, run `antigravity-sync.exe sync --prune` and `antigravity-sync.exe validate` (confirm exit `0`).
+   - If an empty `%USERPROFILE%\Downloads\Projects\<group>` folder was removed, run `project-sync sync --prune` and `project-sync validate` (confirm exit `0`).
 5. **Temp Scanner Cleanup (Group 4, if approved)**:
    - Remove temporary scanner binary and scan reports from `scratch\`.

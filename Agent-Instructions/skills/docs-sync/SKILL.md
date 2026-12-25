@@ -7,11 +7,11 @@ description: >-
 
 # Pre-Push Docs Sync & Fast GitHub Push
 
-Run before every authorized GitHub push (Rules 2 & 5). Never edit global `%USERPROFILE%\.gemini\AGENTS.md` during routine project maintenance (only inside `Vibecode-QOL/Agent-Instructions` + `sync.mjs`).
+Run before every authorized GitHub push (Rules 2 & 5). Never edit the installed global rules during routine project maintenance (edit `Vibecode-QOL/Agent-Instructions`, then run `vibemaxxer sync`).
 
 ## 1. Audit Outgoing Changes
 ```powershell
-ant "$env:USERPROFILE\.gemini\config\scripts\finish-push.mjs" audit --json
+ant "$env:USERPROFILE\.vibemaxxer\scripts\finish-push.mjs" audit --json
 ```
 Inspect `radiant diff .` (or `git diff --stat` + `git log --oneline origin/<branch>..HEAD`) to catch every changed command, flag, dependency, config, or behavior.
 
@@ -22,7 +22,7 @@ Inspect `radiant diff .` (or `git diff --stat` + `git log --oneline origin/<bran
 ## 3. Commit & Push via `finish-push.mjs`
 Compose a crisp **commit title** (`feat(scope): summary`) and concrete **`--bullet`** lines:
 ```powershell
-ant "$env:USERPROFILE\.gemini\config\scripts\finish-push.mjs" push `
+ant "$env:USERPROFILE\.vibemaxxer\scripts\finish-push.mjs" push `
   --title "feat(scope): concise change name" `
   --bullet "First concrete change" `
   --bullet "Second change / doc update" `
@@ -36,7 +36,7 @@ Automatic guards: blocks secrets/policy files, runs prebuilt `tesla hygiene` (ne
 - If `cleanup_audit.has_candidates` is `false` (and no skipped worktrees), report push result and finish.
 - Otherwise report exact sizes/paths for **builds** (noting preserved `target/release/*.exe`), **untracked logs**, and **clean remote-pushed worktrees**, and wait for approval before running ONLY approved flags:
   ```powershell
-  ant "$env:USERPROFILE\.gemini\config\scripts\finish-push.mjs" clean --builds --logs --worktrees --json
+  ant "$env:USERPROFILE\.vibemaxxer\scripts\finish-push.mjs" clean --builds --logs --worktrees --json
   ```
 - Never force-remove dirty/unpushed worktrees (`cleanup_audit.worktrees.skipped`) — list them in a `Delete-Request`. Never delete tracked files or `target/release/*.exe`.
 

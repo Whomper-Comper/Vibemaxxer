@@ -54,13 +54,8 @@ function readBridgeUrl() {
   return "http://127.0.0.1:7842";
 }
 
-try {
-  const raw = fs.readFileSync(0, "utf8").trim();
-  if (!raw) {
-    emit({});
-    process.exit(0);
-  }
-  const payload = JSON.parse(raw);
+// Starts the timer when a turn begins and pings the local Discord bridge when a long one ends.
+export async function handle(payload) {
   const event = payload?.hookEventName || "";
   const convId = String(payload?.conversationId || "default").replace(/[^a-zA-Z0-9_-]/g, "_");
   const timerDir = path.join(os.tmpdir(), "antigravity-longwork");
@@ -78,8 +73,7 @@ try {
         "utf8"
       );
     }
-    emit({});
-    process.exit(0);
+    return;
   }
 
   if (event === "Stop") {
@@ -127,11 +121,18 @@ try {
         }
       }
     }
-    emit({});
-    process.exit(0);
+    return;
   }
+}
 
-  emit({});
-} catch {
+async function main() {
+  try {
+    const raw = fs.readFileSync(0, "utf8").trim();
+    if (raw) await handle(JSON.parse(raw));
+  } catch {
+    // A failed ping must never disturb the agent.
+  }
   emit({});
 }
+
+if (path.basename(process.argv[1] || "").toLowerCase() === "long-work-ping.mjs") await main();

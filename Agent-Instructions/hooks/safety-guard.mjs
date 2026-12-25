@@ -1,4 +1,8 @@
 import fs from "node:fs";
+import path from "node:path";
+
+const PROTECTED_WRITE_REASON =
+  "Immutable Policy Guard: Agents cannot modify `access-policy.toml` or `discord-bot/.env`. Only the user edits these files.";
 
 function emit(obj) {
   process.stdout.write(JSON.stringify(obj) + "\n");
@@ -358,7 +362,7 @@ function inspectCommandLine(commandLine, depth = 0) {
     if (redirectedIntoProtected || writeCmd) {
       return {
         decision: "deny",
-        reason: "Immutable Policy Guard: Antigravity is blocked from modifying `access-policy.toml` or `discord-bot/.env`."
+        reason: "Immutable Policy Guard: agents are blocked from modifying `access-policy.toml` or `discord-bot/.env`."
       };
     }
   }
@@ -370,38 +374,33 @@ function inspectCommandLine(commandLine, depth = 0) {
   return null;
 }
 
-try {
-  const raw = fs.readFileSync(0, "utf8").trim();
-  if (!raw) {
-    emit({ decision: "allow" });
-    process.exit(0);
-  }
-  const payload = JSON.parse(raw);
+// Decides on one tool call. Pure function, so agent adapters can call it without
+// starting another process.
+export function decide(payload) {
   const toolName = String(payload?.toolCall?.name || "").toLowerCase();
   const args = payload?.toolCall?.args || {};
 
   if (toolName === "write_file" || toolName === "edit_file") {
     const targetPath = args.Path ?? args.path ?? args.TargetFile ?? "";
     if (isProtectedPolicyTarget(targetPath)) {
-      emit({
-        decision: "deny",
-        reason: "Immutable Policy Guard: Antigravity cannot modify `access-policy.toml` or `discord-bot/.env`. Only the user edits these files.",
-      });
-      process.exit(0);
+      return { decision: "deny", reason: PROTECTED_WRITE_REASON };
     }
-    emit({ decision: "allow" });
-    process.exit(0);
+    return { decision: "allow" };
   }
 
   const cmdLine = args.CommandLine ?? args.commandLine ?? args.command ?? "";
+  return inspectCommandLine(cmdLine) || { decision: "allow" };
+}
 
-  const hit = inspectCommandLine(cmdLine);
-  if (hit) {
-    emit(hit);
-  } else {
+function main() {
+  try {
+    const raw = fs.readFileSync(0, "utf8").trim();
+    emit(raw ? decide(JSON.parse(raw)) : { decision: "allow" });
+  } catch {
+    // Never break tool execution on malformed hook input
     emit({ decision: "allow" });
   }
-} catch {
-  // Never break tool execution on malformed hook input
-  emit({ decision: "allow" });
 }
+
+// Compare names, not full paths: a link or different path spelling must never turn the guard off.
+if (path.basename(process.argv[1] || "").toLowerCase() === "safety-guard.mjs") main();

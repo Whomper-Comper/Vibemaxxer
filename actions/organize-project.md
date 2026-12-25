@@ -1,5 +1,6 @@
 # Action: Organize & Declutter a Project
 
+> **Summary:** Reorganize one messy project with a clear layout, keeping Git history and imports working
 > **Purpose:** Audit a single messy repository or project directory, propose a clean minimal-churn folder layout, preserve Git history via `git mv`, tighten `.gitignore`, refresh `README.md` / `AGENTS.md`, and triage uncertain legacy files safely with `Delete-Request`.
 > **Default Mode:** Plan-first (`/plan`) — inspects structure, imports, and Git state read-only and requires explicit approval before moving or deleting files.
 
@@ -9,17 +10,17 @@
 
 ### 1. Full Project Reorganization (Recommended — Plan First)
 ```text
-/plan Follow %USERPROFILE%\.gemini\config\actions\organize-project.md on this project. Audit the current folder layout, root clutter, docs, scripts, tests, .gitignore, and leftover files; propose a clean, minimal-churn Before -> After reorganization plan with a Delete-Request list for anything uncertain, and wait for my approval before moving or deleting anything.
+/plan Follow %USERPROFILE%\.vibemaxxer\actions\organize-project.md on this project. Audit the current folder layout, root clutter, docs, scripts, tests, .gitignore, and leftover files; propose a clean, minimal-churn Before -> After reorganization plan with a Delete-Request list for anything uncertain, and wait for my approval before moving or deleting anything.
 ```
 
 ### 2. Docs, Onboarding & `.gitignore` Hygiene Only (No Code Moves)
 ```text
-/plan Follow %USERPROFILE%\.gemini\config\actions\organize-project.md (docs & hygiene pass only): leave source folders where they are, audit and update README.md, AGENTS.md, docs/, and .gitignore to match the verified codebase, and list any stale docs or temp files in a Delete-Request.
+/plan Follow %USERPROFILE%\.vibemaxxer\actions\organize-project.md (docs & hygiene pass only): leave source folders where they are, audit and update README.md, AGENTS.md, docs/, and .gitignore to match the verified codebase, and list any stale docs or temp files in a Delete-Request.
 ```
 
 ### 3. Safe Clutter & Dead-File Triage
 ```text
-/plan Follow %USERPROFILE%\.gemini\config\actions\organize-project.md (clutter triage only): scan this project for stray logs, duplicate scripts, backup files, scratch directories, and stale artifacts; classify every candidate into Tier A (obvious temp), Tier B (Delete-Request), and Tier C (never touch) without deleting anything yet.
+/plan Follow %USERPROFILE%\.vibemaxxer\actions\organize-project.md (clutter triage only): scan this project for stray logs, duplicate scripts, backup files, scratch directories, and stale artifacts; classify every candidate into Tier A (obvious temp), Tier B (Delete-Request), and Tier C (never touch) without deleting anything yet.
 ```
 
 ---
@@ -68,7 +69,7 @@ Draft an implementation plan artifact (`RequestFeedback: true`) containing:
 2. **Exact Before → After Move Table**:
    - Every file/folder move (`Tracked -> git mv` vs. `Untracked -> Move-Item`), plus a concise reason.
 3. **Reference Update List**:
-   - Every import, `package.json` script, `Cargo.toml` path, `pyproject.toml` entrypoint, `.ps1`/`.cmd` launcher, CI config, Markdown link, and `library.json` launch profile (if inside `%USERPROFILE%\Downloads\Antigravity`) that must be updated for the new paths.
+   - Every import, `package.json` script, `Cargo.toml` path, `pyproject.toml` entrypoint, `.ps1`/`.cmd` launcher, CI config, Markdown link, and `library.json` launch profile (if inside `%USERPROFILE%\Downloads\Projects`) that must be updated for the new paths.
 4. **Explicit `Delete-Request` Section (Tier B)**:
    - List every uncertain file/folder with path, size, last-modified timestamp, why it looks obsolete, and why deleting it could be risky.
 
@@ -88,8 +89,8 @@ Wait for explicit user approval before executing Phase 3.
    - Update or create concise, verified `README.md` and project `AGENTS.md` matching the exact new structure and tested commands.
 4. **Remove Only Approved Cleanup Items**:
    - Delete only Tier A temp files and explicitly approved `Delete-Request` items. Leave unapproved items untouched.
-5. **Sync Antigravity Library (Rule 16)**:
-   - If the project lives under `%USERPROFILE%\Downloads\Antigravity`, update its `library.json` profile if entrypoints or `cwd_subpath` changed, and run `antigravity-sync.exe sync` + `antigravity-sync.exe validate`.
+5. **Sync the Project Library (Rule 16)**:
+   - If the project lives under `%USERPROFILE%\Downloads\Projects`, update its `library.json` profile if entrypoints or `cwd_subpath` changed, and run `project-sync sync` + `project-sync validate`.
 
 ---
 
@@ -98,5 +99,5 @@ Wait for explicit user approval before executing Phase 3.
 1. **Re-Run Baseline Checks**: Run all project non-EXE tests, type checks, linters, and smoke runs; confirm they match or improve upon baseline.
 2. **Stale Reference Check**: Search the repo (`Select-String`) for moved filenames/old paths to confirm zero broken imports, scripts, or Markdown links remain.
 3. **Git Diff & Rename Check**: Run `git status --short` and `git diff --stat` to confirm Git tracked renames cleanly and zero unintended edits or deletions occurred.
-4. **Library Sync Check (if applicable)**: Confirm `antigravity-sync.exe validate` exits `0`.
+4. **Library Sync Check (if applicable)**: Confirm `project-sync validate` exits `0`.
 5. **Report Briefly**: Summarize layout changes, verification pass/fail, and any remaining unapproved `Delete-Request` items.

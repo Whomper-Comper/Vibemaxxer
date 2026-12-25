@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "%USERPROFILE%\\.ant\\bin\\ant.exe %USERPROFILE%\\.gemini\\config\\hooks\\safety-guard.mjs",
+            "command": "%USERPROFILE%\\.ant\\bin\\ant.exe %USERPROFILE%\\.vibemaxxer\\hooks\\safety-guard.mjs",
             "timeout": 5
           }
         ]
@@ -19,14 +19,14 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "%USERPROFILE%\\.ant\\bin\\ant.exe %USERPROFILE%\\.gemini\\config\\hooks\\long-work-ping.mjs",
+        "command": "%USERPROFILE%\\.ant\\bin\\ant.exe %USERPROFILE%\\.vibemaxxer\\hooks\\long-work-ping.mjs",
         "timeout": 3
       }
     ],
     "Stop": [
       {
         "type": "command",
-        "command": "%USERPROFILE%\\.ant\\bin\\ant.exe %USERPROFILE%\\.gemini\\config\\hooks\\long-work-ping.mjs",
+        "command": "%USERPROFILE%\\.ant\\bin\\ant.exe %USERPROFILE%\\.vibemaxxer\\hooks\\long-work-ping.mjs",
         "timeout": 4
       }
     ]

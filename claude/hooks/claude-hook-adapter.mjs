@@ -1,25 +1,17 @@
-// Claude Code <-> Antigravity hook adapter.
+// Runs the shared hooks (written for Antigravity's payloads) under Claude Code.
 //
-// Claude Code sends a different JSON payload to hooks than Antigravity does.
-// Instead of forking the hook logic (which would drift), this
-// adapter translates the Claude Code payload into the Antigravity shape, runs
-// the ORIGINAL hook from Agent-Instructions/hooks/, and translates its answer
-// back. Hook changes are picked up on the next sync-claude run.
+// Claude Code sends a different JSON payload, so this adapter translates it, calls the
+// original hook from Agent-Instructions/hooks/ in this same process, and translates the
+// answer back. The hook logic exists only once.
 //
-// Usage (wired by claude/scripts/sync-claude.mjs into ~/.claude/settings.json):
 //   ant claude-hook-adapter.mjs safety-guard     (PreToolUse)
 //   ant claude-hook-adapter.mjs long-work-ping   (UserPromptSubmit + Stop)
 //
-// Never blocks Claude Code on adapter errors: malformed input -> no decision.
+// Malformed input means no decision. If the guard itself cannot load, every guarded tool
+// call asks for permission, so a broken install is noticed instead of silently unguarded.
 
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-
-// ANT on Windows returns "/C:/..." from fileURLToPath, which path.resolve turns
-// into "C:\\C:\\..."; import.meta.filename is correct in both ANT and Node.
-const SELF = path.resolve(import.meta.filename ?? fileURLToPath(import.meta.url));
 
 const HOOKS = new Set(["safety-guard", "long-work-ping"]);
 
@@ -40,14 +32,15 @@ const EVENT_MAP = {
   SubagentStop: "Stop",
 };
 
-export function resolveHookScript(name, adapterDir) {
-  // Installed layout: ~/.claude/vibemaxxer/hooks/{adapter, safety-guard.mjs, ...}
-  // Repo layout:      claude/hooks/adapter + Agent-Instructions/hooks/*.mjs
-  const candidates = [
-    path.join(adapterDir, `${name}.mjs`),
-    path.join(adapterDir, "..", "..", "Agent-Instructions", "hooks", `${name}.mjs`),
-  ];
-  return candidates.find((p) => fs.existsSync(p)) || null;
+// Relative imports on purpose: ANT on Windows cannot import every absolute path or file URL.
+async function loadHook(name) {
+  try {
+    // Installed layout: all hooks sit together in ~/.vibemaxxer/hooks.
+    return await import(`./${name}.mjs`);
+  } catch {
+    // Repository layout: claude/hooks next to Agent-Instructions/hooks.
+    return await import(`../../Agent-Instructions/hooks/${name}.mjs`);
+  }
 }
 
 export function toAntigravityPayload(hook, payload) {
@@ -89,41 +82,32 @@ export function toClaudeOutput(hook, agOutput) {
   };
 }
 
-function runOriginal(script, agPayload) {
-  const res = spawnSync(process.execPath, [script], {
-    input: JSON.stringify(agPayload),
-    encoding: "utf8",
-    timeout: 4500,
-    windowsHide: true,
-  });
-  const line = String(res.stdout || "").trim().split(/\r?\n/).pop() || "";
-  try {
-    return JSON.parse(line);
-  } catch {
-    return null;
-  }
-}
-
-function main() {
+async function main() {
   const hook = process.argv[2];
-  if (!HOOKS.has(hook)) process.exit(0);
+  if (!HOOKS.has(hook)) return;
   const raw = fs.readFileSync(0, "utf8").trim();
-  if (!raw) process.exit(0);
-  const payload = JSON.parse(raw);
-  const adapterDir = path.dirname(SELF);
-  const script = resolveHookScript(hook, adapterDir);
-  if (!script) process.exit(0);
-  const out = toClaudeOutput(hook, runOriginal(script, toAntigravityPayload(hook, payload)));
+  if (!raw) return;
+  const payload = toAntigravityPayload(hook, JSON.parse(raw));
+
+  if (hook === "long-work-ping") {
+    await (await loadHook(hook)).handle(payload);
+    return;
+  }
+  let answer;
+  try {
+    answer = (await loadHook(hook)).decide(payload);
+  } catch (e) {
+    answer = { decision: "ask", reason: `Vibemaxxer's safety guard could not run (${e.message}). Run: vibemaxxer sync` };
+  }
+  const out = toClaudeOutput(hook, answer);
   if (out) process.stdout.write(JSON.stringify(out) + "\n");
 }
 
-const samePath = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
-const isEntry = process.argv[1] && samePath(path.resolve(process.argv[1]), SELF);
-if (isEntry) {
+// Compare names, not full paths: a link or different path spelling must never turn the guard off.
+if (path.basename(process.argv[1] || "").toLowerCase() === "claude-hook-adapter.mjs") {
   try {
-    main();
+    await main();
   } catch {
-    // Never break Claude Code tool execution on adapter errors.
+    // Malformed input or a failed ping must not disturb Claude Code.
   }
-  process.exit(0);
 }

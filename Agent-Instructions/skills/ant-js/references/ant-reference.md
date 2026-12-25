@@ -104,6 +104,6 @@ Properties present on `globalThis.Ant`:
 `assert`, `assert/strict`, `async_hooks`, `buffer`, `child_process`, `console`, `constants`, `crypto`, `diagnostics_channel`, `dns`, `dns/promises`, `domain`, `events`, `fs`, `fs/promises`, `http`, `http2`, `https`, `module`, `net`, `os`, `path`, `path/posix`, `path/win32`, `perf_hooks`, `process`, `querystring`, `readline`, `readline/promises`, `stream`, `stream/promises`, `stream/web`, `string_decoder`, `timers`, `timers/promises`, `tls`, `tty`, `url`, `util`, `util/types`, `v8`, `vm`, `worker_threads`, `zlib`.
 
 ### Verified Missing Built-ins (Do NOT Import)
-- `node:test`, `ant:test` — **not implemented** in ANT 17.0.
-- `node:sqlite`, `ant:sqlite` — **not implemented** in ANT 17.0.
+- `node:test`, `ant:test` — **not implemented** (checked on 18.1).
+- `ant:sqlite` — **not implemented**; `node:sqlite` exists since 18.x (checked on 18.1).
 - `ant:internal/pkg` — **internal CLI entrypoint**; importing it executes the CLI parser.

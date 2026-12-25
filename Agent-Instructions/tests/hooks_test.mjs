@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ALLOWED_COMMANDS, ALLOWED_EDITS, ASK_COMMANDS, DENIED_COMMANDS, DENIED_EDITS } from "./guard_cases.mjs";
 
 const scriptDir = path.dirname(path.resolve(process.argv[1]));
 const rootDir = path.dirname(scriptDir);
@@ -28,67 +29,28 @@ function runHook(hookPath, payload, extraEnv = {}) {
   return JSON.parse(out);
 }
 
-// 1. safety-guard: allows safe commands (including cargo test / clippy / vibetest)
-for (const cmd of [
-  "cargo test",
-  "cargo clippy --all-targets",
-  "git commit -m \"mentions git push in quoted message\"",
-  "ant test/mcp_test.mjs",
-  "ant \"%USERPROFILE%\\.gemini\\config\\scripts\\finish-push.mjs\" audit --json",
-  "ant finish-push.mjs push --title \"feat: dry run\" --dry-run --json",
-  "ant finish-push.mjs clean --builds --logs --worktrees --json",
-  "finish-push audit --json",
-  "ant scripts/install-tools.mjs install --no-path --json",
-  "ant scripts/install-tools.mjs install --build --dry-run --json",
+// 1-3. safety-guard on commands: allow, ask, deny
+for (const [expected, commands] of [
+  ["allow", ALLOWED_COMMANDS],
+  ["force_ask", ASK_COMMANDS],
+  ["deny", DENIED_COMMANDS],
 ]) {
-  const res = runHook(safetyHook, {
-    toolCall: { name: "run_command", args: { CommandLine: cmd } },
-  });
-  assert.equal(res.decision, "allow", `Expected allow for: ${cmd}`);
+  for (const cmd of commands) {
+    const res = runHook(safetyHook, { toolCall: { name: "run_command", args: { CommandLine: cmd } } });
+    assert.equal(res.decision, expected, `Expected ${expected} for: ${cmd}`);
+  }
 }
 
-// 2. safety-guard: force_ask on git push, destructive git, and Rule 3 EXE builders
-for (const cmd of [
-  "git push origin main",
-  "ant \"%USERPROFILE%\\.gemini\\config\\scripts\\finish-push.mjs\" push --title \"feat: ship\" --json",
-  "ant finish-push.mjs push --title \"--dry-run\" --json",
-  "ant finish-push.mjs push --pr-base audit --title \"feat: pr\" --json",
-  "finish-push push --title \"feat: shim\" --json",
-  "powershell -Command \"ant finish-push.mjs push --title 'wrapped'\"",
-  "ant scripts/install-tools.mjs install --build --json",
-  "git reset --hard HEAD~1",
-  "git clean -fd",
-  "git worktree remove --force ../wt",
-  "ant compile src/app.ts -o app.exe",
-  "pyinstaller main.py",
-  "python -m nuitka main.py",
-  "cargo tauri build",
+// 4. safety-guard on file edits: protected files are denied, *.example* templates are not
+for (const [expected, targets] of [
+  ["deny", DENIED_EDITS],
+  ["allow", ALLOWED_EDITS],
 ]) {
-  const res = runHook(safetyHook, {
-    toolCall: { name: "run_command", args: { CommandLine: cmd } },
-  });
-  assert.equal(res.decision, "force_ask", `Expected force_ask for: ${cmd}`);
+  for (const target of targets) {
+    const res = runHook(safetyHook, { toolCall: { name: "edit_file", args: { Path: target } } });
+    assert.equal(res.decision, expected, `Expected ${expected} for: ${target}`);
+  }
 }
-
-// 3. safety-guard: hard-deny edits to access-policy.toml and discord-bot/.env
-for (const target of [
-  "C:/repo/Discord-Antigravity-MCP/discord-bot/access-policy.toml",
-  "Discord-Antigravity-MCP/discord-bot/.env",
-]) {
-  const res = runHook(safetyHook, {
-    toolCall: { name: "edit_file", args: { Path: target } },
-  });
-  assert.equal(res.decision, "deny", `Expected deny for: ${target}`);
-}
-
-// 4. safety-guard: allow edits to *.example* templates
-const allowExample = runHook(safetyHook, {
-  toolCall: {
-    name: "edit_file",
-    args: { Path: "Discord-Antigravity-MCP/discord-bot/.env.example" },
-  },
-});
-assert.equal(allowExample.decision, "allow");
 
 // 5. long-work-ping: PreInvocation creates timer and Stop cleans it up without blocking
 const convId = `hook-test-${Date.now()}`;

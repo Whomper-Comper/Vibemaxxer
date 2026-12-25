@@ -1,157 +1,341 @@
+// Installs Vibemaxxer's rules, skills, hooks, scripts and actions for every coding agent.
+//
+//   ant Agent-Instructions/scripts/sync.mjs --dry-run
+//   ant Agent-Instructions/scripts/sync.mjs [--agent antigravity|claude|all]
+//   ant Agent-Instructions/scripts/sync.mjs --agent claude --uninstall
+//
+// Without --agent, every agent found on this computer is synced. Hooks, scripts and
+// action playbooks are shared by all agents and live in ~/.vibemaxxer. Only files that
+// differ are written, and each one is backed up first.
+//
+// Flags: --agent <a,b>, --dry-run/-n, --no-backup, --json, --uninstall (claude only),
+//        --home <dir>, --claude-dir <dir>, --runtime <path to ant>
+
 import fs from "node:fs";
-import path from "node:path";
 import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const args = new Set(process.argv.slice(2));
-const dryRun = args.has("--dry-run") || args.has("-n");
-const noBackup = args.has("--no-backup");
+// ANT on Windows returns "/C:/..." from fileURLToPath; import.meta.filename is correct
+// in both ANT and Node.
+const SELF = path.resolve(import.meta.filename ?? fileURLToPath(import.meta.url));
+const RULES_CAP_BYTES = 24000;
 
-const scriptDir = path.dirname(path.resolve(process.argv[1]));
-const repoRoot = path.dirname(scriptDir);
-const monorepoRoot = path.dirname(repoRoot);
-const geminiRoot = path.join(os.homedir(), ".gemini");
-const configRoot = path.join(geminiRoot, "config");
-const skillsDest = path.join(configRoot, "skills");
-const hooksDest = path.join(configRoot, "hooks");
-const scriptsDest = path.join(configRoot, "scripts");
-const actionsDest = path.join(configRoot, "actions");
+export const AGENTS = ["antigravity", "claude"];
 
-const now = new Date();
-const pad = (n) => String(n).padStart(2, "0");
-const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-const backupDir = path.join(geminiRoot, ".backups", stamp);
-let backedUp = false;
+// Items that were renamed. Installed copies under the old name are backed up and removed.
+const RETIRED_SKILLS = ["antigravity-library"];
+const RETIRED_ACTIONS = ["unify-antigravity-library.md", "clean-computer-and-antigravity.md"];
 
-const sourceRules = path.join(repoRoot, "rules", "AGENTS.md");
-const sourceSkills = path.join(repoRoot, "skills");
-const sourceHooksJson = path.join(repoRoot, "hooks", "hooks.json");
-const sourceHookScript = path.join(repoRoot, "hooks", "safety-guard.mjs");
-const sourceLongWorkHook = path.join(repoRoot, "hooks", "long-work-ping.mjs");
-const sourceFinishPush = path.join(repoRoot, "scripts", "finish-push.mjs");
-const sourceActions = fs.existsSync(path.join(monorepoRoot, "actions"))
-  ? path.join(monorepoRoot, "actions")
-  : path.join(repoRoot, "actions");
+const HOOK_FILES = ["safety-guard.mjs", "long-work-ping.mjs"];
+const CLAUDE_ADAPTER = "claude-hook-adapter.mjs";
+const BLOCK_START = "<!-- vibemaxxer:start (managed by Agent-Instructions/scripts/sync.mjs) -->";
+const BLOCK_END = "<!-- vibemaxxer:end -->";
+// Matches the start marker of every version, so older installs are updated in place.
+const BLOCK_RE = /<!-- vibemaxxer:start[^>]*-->[\s\S]*?<!-- vibemaxxer:end -->\n?/;
 
-const targetRules = path.join(geminiRoot, "AGENTS.md");
-const targetHooksJson = path.join(configRoot, "hooks.json");
-const targetHookScript = path.join(hooksDest, "safety-guard.mjs");
-const targetLongWorkHook = path.join(hooksDest, "long-work-ping.mjs");
-const targetFinishPush = path.join(scriptsDest, "finish-push.mjs");
+const slash = (p) => p.replace(/\\/g, "/");
 
-function copyRecursive(src, dest) {
-  const stat = fs.statSync(src);
-  if (stat.isDirectory()) {
-    fs.mkdirSync(dest, { recursive: true });
-    for (const entry of fs.readdirSync(src)) {
-      copyRecursive(path.join(src, entry), path.join(dest, entry));
-    }
-  } else {
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(src, dest);
+export function parseArgs(argv) {
+  const out = { agents: [], dryRun: false, noBackup: false, json: false, uninstall: false, home: "", claudeDir: "", runtime: "" };
+  const value = (i) => {
+    if (argv[i + 1] === undefined) throw new Error(`Missing value for ${argv[i]}`);
+    return argv[i + 1];
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--dry-run" || a === "-n") out.dryRun = true;
+    else if (a === "--no-backup") out.noBackup = true;
+    else if (a === "--json") out.json = true;
+    else if (a === "--uninstall") out.uninstall = true;
+    else if (a === "--agent") out.agents = value(i++).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    else if (a === "--home") out.home = value(i++);
+    else if (a === "--claude-dir") out.claudeDir = value(i++);
+    else if (a === "--runtime") out.runtime = value(i++);
+    else throw new Error(`Unknown option: ${a}`);
   }
+  if (out.agents.includes("all")) out.agents = [...AGENTS];
+  for (const a of out.agents) {
+    if (!AGENTS.includes(a)) throw new Error(`Unknown agent: ${a} (use ${AGENTS.join(", ")} or all)`);
+  }
+  return out;
 }
 
-function backupIfExists(targetPath, label) {
-  if (noBackup || dryRun || !fs.existsSync(targetPath)) return;
-  const dest = path.join(backupDir, label);
-  copyRecursive(targetPath, dest);
-  backedUp = true;
+function resolvePaths(opts) {
+  const home = path.resolve(opts.home || os.homedir());
+  const ant = path.join(home, ".ant", "bin", process.platform === "win32" ? "ant.exe" : "ant");
+  const instructions = path.dirname(path.dirname(SELF));
+  const repo = path.dirname(instructions);
+  return {
+    instructions,
+    actions: path.join(repo, "actions"),
+    claudeSource: path.join(repo, "claude"),
+    shared: path.join(home, ".vibemaxxer"),
+    gemini: path.join(home, ".gemini"),
+    claude: path.resolve(opts.claudeDir || path.join(home, ".claude")),
+    runtime: opts.runtime || (fs.existsSync(ant) ? ant : "ant"),
+  };
 }
 
-for (const req of [sourceRules, sourceSkills, sourceHooksJson, sourceHookScript, sourceLongWorkHook, sourceFinishPush]) {
-  if (!fs.existsSync(req)) {
-    console.error(`Missing required source path: ${req}`);
+// ---------------------------------------------------------------------------
+// Claude Code settings, CLAUDE.md block and slash commands
+// ---------------------------------------------------------------------------
+
+function withoutOurHooks(entries) {
+  if (!Array.isArray(entries)) return [];
+  return entries
+    .map((e) => ({ ...e, hooks: (e.hooks || []).filter((h) => !String(h.command || "").includes(CLAUDE_ADAPTER)) }))
+    .filter((e) => e.hooks.length > 0);
+}
+
+export function addClaudeHooks(settings, runtime, adapterPath) {
+  const next = structuredClone(settings || {});
+  next.hooks = next.hooks || {};
+  // Forward slashes work in both shells Claude Code may use for hooks on Windows.
+  const hook = (name, timeout) => ({ type: "command", command: `"${slash(runtime)}" "${slash(adapterPath)}" ${name}`, timeout });
+  const ours = {
+    PreToolUse: { matcher: "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit", hooks: [hook("safety-guard", 5)] },
+    UserPromptSubmit: { hooks: [hook("long-work-ping", 3)] },
+    Stop: { hooks: [hook("long-work-ping", 4)] },
+  };
+  for (const [event, entry] of Object.entries(ours)) {
+    next.hooks[event] = [...withoutOurHooks(next.hooks[event]), entry];
+  }
+  return next;
+}
+
+export function removeClaudeHooks(settings) {
+  const next = structuredClone(settings || {});
+  if (!next.hooks) return next;
+  for (const event of Object.keys(next.hooks)) {
+    const kept = withoutOurHooks(next.hooks[event]);
+    if (kept.length) next.hooks[event] = kept;
+    else delete next.hooks[event];
+  }
+  if (!Object.keys(next.hooks).length) delete next.hooks;
+  return next;
+}
+
+export function setManagedBlock(existing, block) {
+  const text = existing || "";
+  if (!block) return text.replace(BLOCK_RE, "");
+  const managed = `${BLOCK_START}\n${block.trim()}\n${BLOCK_END}\n`;
+  // A function replacement keeps "$" in paths literal.
+  if (BLOCK_RE.test(text)) return text.replace(BLOCK_RE, () => managed);
+  return text.trim() ? `${text.replace(/\s*$/, "")}\n\n${managed}` : managed;
+}
+
+export function actionToCommand(name, markdown, installedPath) {
+  const summary = (markdown.match(/^>\s*\*\*Summary:\*\*\s*(.+)$/m) || [])[1] || `Run the ${name.replace(/-/g, " ")} playbook`;
+  return [
+    "---",
+    `description: ${JSON.stringify(summary.replace(/[`*]/g, "").trim())}`,
+    'argument-hint: "[optional focus or variant]"',
+    "---",
+    `Follow the Vibemaxxer action playbook at \`${slash(installedPath)}\` (read it first; its "Agent Playbook" section is the instructions).`,
+    "Work plan-first: inspect read-only, present the plan, and wait for my approval before moving, deleting, or cleaning anything.",
+    "",
+    "Extra focus from me (may be empty): $ARGUMENTS",
+    "",
+  ].join("\n");
+}
+
+function readJson(p) {
+  if (!fs.existsSync(p)) return {};
+  const raw = fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "");
+  return raw.trim() ? JSON.parse(raw) : {};
+}
+
+const readText = (p) => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "");
+
+// ---------------------------------------------------------------------------
+// Plan: every file to install, as { dest, content }, plus paths to remove
+// ---------------------------------------------------------------------------
+
+function listFiles(dir, base = dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? listFiles(p, base) : [path.relative(base, p)];
+  });
+}
+
+const actionFiles = (paths) => fs.readdirSync(paths.actions).filter((n) => n.endsWith(".md"));
+
+function newPlan(scope, root, backupRoot) {
+  const plan = { scope, root, backupRoot, files: [], remove: [] };
+  plan.copy = (src, ...dest) => plan.files.push({ dest: path.join(root, ...dest), content: fs.readFileSync(src) });
+  plan.write = (text, ...dest) => plan.files.push({ dest: path.join(root, ...dest), content: Buffer.from(text, "utf8") });
+  plan.drop = (...dest) => plan.remove.push(path.join(root, ...dest));
+  return plan;
+}
+
+function addSkills(plan, paths, ...destDir) {
+  const source = path.join(paths.instructions, "skills");
+  for (const skill of fs.readdirSync(source, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+    const files = listFiles(path.join(source, skill.name));
+    for (const rel of files) plan.copy(path.join(source, skill.name, rel), ...destDir, skill.name, rel);
+    // Files that no longer exist in the source would otherwise linger in the installed skill.
+    for (const rel of listFiles(path.join(plan.root, ...destDir, skill.name))) {
+      if (!files.includes(rel)) plan.drop(...destDir, skill.name, rel);
+    }
+  }
+  for (const name of RETIRED_SKILLS) plan.drop(...destDir, name);
+}
+
+function planShared(paths) {
+  const plan = newPlan("shared", paths.shared, path.join(paths.shared, "backups"));
+  const hooks = path.join(paths.instructions, "hooks");
+  for (const h of HOOK_FILES) plan.copy(path.join(hooks, h), "hooks", h);
+  plan.copy(path.join(paths.claudeSource, "hooks", CLAUDE_ADAPTER), "hooks", CLAUDE_ADAPTER);
+  for (const s of ["finish-push.mjs", "vibemaxxer.mjs"]) {
+    plan.copy(path.join(paths.instructions, "scripts", s), "scripts", s);
+  }
+  for (const f of actionFiles(paths)) plan.copy(path.join(paths.actions, f), "actions", f);
+  // Lets the installed `vibemaxxer` command find this repository.
+  plan.write(JSON.stringify({ repo: path.dirname(paths.instructions) }, null, 2) + "\n", "source.json");
+  for (const f of RETIRED_ACTIONS) plan.drop("actions", f);
+  return plan;
+}
+
+function planAntigravity(paths) {
+  const plan = newPlan("antigravity", paths.gemini, path.join(paths.gemini, ".backups"));
+  const src = paths.instructions;
+  plan.copy(path.join(src, "rules", "AGENTS.md"), "AGENTS.md");
+  plan.copy(path.join(src, "hooks", "hooks.json"), "config", "hooks.json");
+  addSkills(plan, paths, "config", "skills");
+  // Copies at the pre-~/.vibemaxxer locations, for saved prompts and sessions that use them.
+  for (const h of HOOK_FILES) plan.copy(path.join(src, "hooks", h), "config", "hooks", h);
+  plan.copy(path.join(src, "scripts", "finish-push.mjs"), "config", "scripts", "finish-push.mjs");
+  for (const f of actionFiles(paths)) plan.copy(path.join(paths.actions, f), "config", "actions", f);
+  for (const f of RETIRED_ACTIONS) plan.drop("config", "actions", f);
+  return plan;
+}
+
+function planClaude(paths) {
+  const plan = newPlan("claude", paths.claude, path.join(paths.claude, "vibemaxxer-backups"));
+  plan.copy(path.join(paths.instructions, "rules", "AGENTS.md"), "vibemaxxer", "AGENTS.md");
+  plan.copy(path.join(paths.claudeSource, "rules", "CLAUDE-OVERLAY.md"), "vibemaxxer", "CLAUDE-OVERLAY.md");
+  const imports = ["AGENTS.md", "CLAUDE-OVERLAY.md"].map((f) => `@${slash(path.join(paths.claude, "vibemaxxer", f))}`);
+  plan.write(setManagedBlock(readText(path.join(paths.claude, "CLAUDE.md")), `# Vibemaxxer\n${imports.join("\n")}`), "CLAUDE.md");
+
+  const adapter = path.join(paths.shared, "hooks", CLAUDE_ADAPTER);
+  const settings = addClaudeHooks(readJson(path.join(paths.claude, "settings.json")), paths.runtime, adapter);
+  plan.write(JSON.stringify(settings, null, 2) + "\n", "settings.json");
+
+  addSkills(plan, paths, "skills");
+  for (const f of actionFiles(paths).filter((n) => n.toLowerCase() !== "readme.md")) {
+    const text = actionToCommand(f.replace(/\.md$/, ""), fs.readFileSync(path.join(paths.actions, f), "utf8"), path.join(paths.shared, "actions", f));
+    plan.write(text, "commands", `vm-${f}`);
+  }
+  for (const f of RETIRED_ACTIONS) plan.drop("commands", `vm-${f}`);
+
+  // Open sessions keep the hook paths they started with, so the previous location stays
+  // current until the next uninstall. Its scripts and actions are no longer referenced.
+  for (const h of HOOK_FILES) plan.copy(path.join(paths.instructions, "hooks", h), "vibemaxxer", "hooks", h);
+  plan.copy(path.join(paths.claudeSource, "hooks", CLAUDE_ADAPTER), "vibemaxxer", "hooks", CLAUDE_ADAPTER);
+  plan.drop("vibemaxxer", "scripts");
+  plan.drop("vibemaxxer", "actions");
+  return plan;
+}
+
+function planClaudeUninstall(paths) {
+  const plan = newPlan("claude", paths.claude, path.join(paths.claude, "vibemaxxer-backups"));
+  const claudeMd = path.join(paths.claude, "CLAUDE.md");
+  const settings = path.join(paths.claude, "settings.json");
+  if (fs.existsSync(claudeMd)) plan.write(setManagedBlock(readText(claudeMd), ""), "CLAUDE.md");
+  if (fs.existsSync(settings)) plan.write(JSON.stringify(removeClaudeHooks(readJson(settings)), null, 2) + "\n", "settings.json");
+  for (const skill of [...fs.readdirSync(path.join(paths.instructions, "skills")), ...RETIRED_SKILLS]) plan.drop("skills", skill);
+  for (const f of [...actionFiles(paths), ...RETIRED_ACTIONS]) plan.drop("commands", `vm-${f}`);
+  plan.drop("vibemaxxer");
+  return plan;
+}
+
+// ---------------------------------------------------------------------------
+// Apply
+// ---------------------------------------------------------------------------
+
+function applyPlan(plan, opts, stamp) {
+  const result = { scope: plan.scope, root: slash(plan.root), written: [], removed: [], unchanged: 0, backup: null };
+  const rel = (p) => slash(path.relative(plan.root, p));
+  const backup = (p) => {
+    if (opts.noBackup || opts.dryRun || !fs.existsSync(p)) return;
+    const dir = path.join(plan.backupRoot, stamp);
+    const dest = path.join(dir, path.relative(plan.root, p));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.cpSync(p, dest, { recursive: true });
+    result.backup = slash(dir);
+  };
+
+  for (const { dest, content } of plan.files) {
+    if (fs.existsSync(dest) && content.equals(fs.readFileSync(dest))) {
+      result.unchanged++;
+      continue;
+    }
+    result.written.push(rel(dest));
+    if (opts.dryRun) continue;
+    backup(dest);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, content);
+  }
+  for (const p of plan.remove) {
+    if (!fs.existsSync(p)) continue;
+    result.removed.push(rel(p));
+    if (opts.dryRun) continue;
+    backup(p);
+    fs.rmSync(p, { recursive: true, force: true });
+  }
+  return result;
+}
+
+export function sync(opts) {
+  const paths = resolvePaths(opts);
+  const installed = { antigravity: fs.existsSync(paths.gemini), claude: fs.existsSync(paths.claude) };
+  const agents = opts.agents.length ? opts.agents : AGENTS.filter((a) => installed[a]);
+  if (!agents.length) {
+    throw new Error("No agent found (looked for ~/.gemini and ~/.claude). Choose one with --agent antigravity or --agent claude.");
+  }
+  if (opts.uninstall && (agents.length !== 1 || agents[0] !== "claude")) {
+    throw new Error("--uninstall works with --agent claude only.");
+  }
+
+  const rulesBytes = fs.statSync(path.join(paths.instructions, "rules", "AGENTS.md")).size;
+  const plans = opts.uninstall
+    ? [planClaudeUninstall(paths)]
+    : [planShared(paths), ...agents.map((a) => (a === "claude" ? planClaude(paths) : planAntigravity(paths)))];
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+  return {
+    ok: rulesBytes < RULES_CAP_BYTES,
+    dry_run: opts.dryRun,
+    agents,
+    rules_bytes: rulesBytes,
+    results: plans.map((p) => applyPlan(p, opts, stamp)),
+  };
+}
+
+function printReport(report, opts) {
+  const tag = opts.dryRun ? "[dry run] " : "";
+  for (const r of report.results) {
+    console.log(`${tag}${r.scope}: ${r.written.length} updated, ${r.removed.length} removed, ${r.unchanged} unchanged  (${r.root})`);
+    for (const f of r.written) console.log(`  + ${f}`);
+    for (const f of r.removed) console.log(`  - ${f}`);
+    if (r.backup) console.log(`  previous versions: ${r.backup}`);
+  }
+  if (!report.ok) console.warn(`WARNING: rules/AGENTS.md is ${report.rules_bytes} bytes; agents cut it off at ${RULES_CAP_BYTES}.`);
+  const changed = report.results.some((r) => r.written.length || r.removed.length);
+  if (!opts.dryRun) console.log(changed ? "Sync complete. Start a new session in each agent to load the changes." : "Already up to date.");
+}
+
+export function runCli(argv) {
+  try {
+    const opts = parseArgs(argv);
+    const report = sync(opts);
+    if (opts.json) console.log(JSON.stringify(report));
+    else printReport(report, opts);
+  } catch (e) {
+    console.error(`sync failed: ${e.message}`);
     process.exit(1);
   }
 }
 
-const rulesBytes = fs.statSync(sourceRules).size;
-if (rulesBytes >= 24000) {
-  console.warn(`WARNING: rules/AGENTS.md is ${rulesBytes} bytes (cap is 24,000 bytes).`);
-}
-
-console.log(`Sync source : ${repoRoot}`);
-console.log(`Sync target : ${geminiRoot}`);
-console.log(`AGENTS.md   : ${rulesBytes} / 24000 bytes`);
-if (dryRun) console.log("[DRY RUN] No files will be modified.");
-
-// 1. Sync global AGENTS.md
-if (dryRun) {
-  console.log(`[DRY RUN] Would copy ${sourceRules} -> ${targetRules}`);
-} else {
-  backupIfExists(targetRules, "AGENTS.md");
-  fs.mkdirSync(geminiRoot, { recursive: true });
-  fs.copyFileSync(sourceRules, targetRules);
-  console.log(`Synced rules  -> ${targetRules}`);
-}
-
-// 2. Sync skills
-const skillEntries = fs.readdirSync(sourceSkills, { withFileTypes: true }).filter((d) => d.isDirectory());
-for (const skill of skillEntries) {
-  const srcDir = path.join(sourceSkills, skill.name);
-  const destDir = path.join(skillsDest, skill.name);
-  if (dryRun) {
-    console.log(`[DRY RUN] Would sync skill '${skill.name}' -> ${destDir}`);
-  } else {
-    fs.mkdirSync(skillsDest, { recursive: true });
-    if (fs.existsSync(destDir)) {
-      backupIfExists(destDir, path.join("skills", skill.name));
-      fs.rmSync(destDir, { recursive: true, force: true });
-    }
-    copyRecursive(srcDir, destDir);
-    console.log(`Synced skill  -> ${destDir}`);
-  }
-}
-
-// 3. Sync hooks.json, safety-guard.mjs, and long-work-ping.mjs
-if (dryRun) {
-  console.log(`[DRY RUN] Would copy ${sourceHooksJson} -> ${targetHooksJson}`);
-  console.log(`[DRY RUN] Would copy ${sourceHookScript} -> ${targetHookScript}`);
-  console.log(`[DRY RUN] Would copy ${sourceLongWorkHook} -> ${targetLongWorkHook}`);
-} else {
-  fs.mkdirSync(hooksDest, { recursive: true });
-  backupIfExists(targetHooksJson, "hooks.json");
-  backupIfExists(targetHookScript, path.join("hooks", "safety-guard.mjs"));
-  backupIfExists(targetLongWorkHook, path.join("hooks", "long-work-ping.mjs"));
-  fs.copyFileSync(sourceHooksJson, targetHooksJson);
-  fs.copyFileSync(sourceHookScript, targetHookScript);
-  fs.copyFileSync(sourceLongWorkHook, targetLongWorkHook);
-  console.log(`Synced hooks  -> ${targetHooksJson}`);
-  console.log(`Synced guard  -> ${targetHookScript}`);
-  console.log(`Synced ping   -> ${targetLongWorkHook}`);
-}
-
-// 4. Sync global workflow scripts (finish-push.mjs)
-if (dryRun) {
-  console.log(`[DRY RUN] Would copy ${sourceFinishPush} -> ${targetFinishPush}`);
-} else {
-  fs.mkdirSync(scriptsDest, { recursive: true });
-  backupIfExists(targetFinishPush, path.join("scripts", "finish-push.mjs"));
-  fs.copyFileSync(sourceFinishPush, targetFinishPush);
-  console.log(`Synced script -> ${targetFinishPush}`);
-}
-
-// 5. Sync actions (per managed entry so user-created custom actions in ~/.gemini/config/actions are preserved)
-if (fs.existsSync(sourceActions)) {
-  const actionEntries = fs.readdirSync(sourceActions, { withFileTypes: true });
-  for (const entry of actionEntries) {
-    const srcPath = path.join(sourceActions, entry.name);
-    const destPath = path.join(actionsDest, entry.name);
-    if (dryRun) {
-      console.log(`[DRY RUN] Would sync action '${entry.name}' -> ${destPath}`);
-    } else {
-      fs.mkdirSync(actionsDest, { recursive: true });
-      if (fs.existsSync(destPath)) {
-        backupIfExists(destPath, path.join("actions", entry.name));
-        fs.rmSync(destPath, { recursive: true, force: true });
-      }
-      copyRecursive(srcPath, destPath);
-      console.log(`Synced action -> ${destPath}`);
-    }
-  }
-}
-
-if (backedUp) {
-  console.log(`Backup saved  -> ${backupDir}`);
-}
-console.log("Sync complete.");
+if (path.basename(process.argv[1] || "").toLowerCase() === "sync.mjs") runCli(process.argv.slice(2));

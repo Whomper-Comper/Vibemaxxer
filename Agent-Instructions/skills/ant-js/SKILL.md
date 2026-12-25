@@ -27,12 +27,14 @@ description: >-
 - **Shell & isolation**: `import { $ } from "ant:shell";` | `import { Isolate } from "ant:isolate";` | `import { Sandbox } from "ant:sandbox";`.
 - **APIs**: Prefer Web/WinterTC globals (`fetch`, `Streams`, `Temporal`, `WebSocket`, `crypto`, `URL`) and verified `ant:*`/`node:*` built-ins.
 
-## 4. Verified Pitfalls (Windows / ANT 17.0)
-1. **No `node:test`/`node:sqlite`**: Use `node:assert/strict` in test scripts (`ant tests/run.mjs`) or an ANT-compatible runner.
+## 4. Verified Pitfalls (Windows / ANT 18.1)
+1. **No `node:test`/`ant:test`** (`node:sqlite` exists since 18.x): Use `node:assert/strict` in test scripts (`ant tests/run.mjs`) or an ANT-compatible runner.
 2. **PS 5.1 `-e` quoting**: Write `.mjs`/`.ts` files instead of complex multiline `ant -e "..."` strings.
 3. **Never import `ant:internal/pkg`**: Immediately invokes the CLI package manager.
-4. **`spawnSync` ignores `options.cwd` on Windows**: Always pass explicit target paths (`git -C <dir>`, `--repo <dir>`).
-5. **Rule 3**: Never run `ant compile` during routine dev/tests.
+4. **`spawnSync` ignores `options.cwd` before 18.x**: Always pass explicit target paths (`git -C <dir>`, `--repo <dir>`).
+5. **File URLs are broken**: `fileURLToPath(import.meta.url)` gives `/C:/...` and `pathToFileURL` gives an unusable URL. Use `import.meta.filename`, and relative specifiers for dynamic imports.
+6. **`fs.renameSync` fails with `EEXIST` if the target exists**: write the target directly or remove it first.
+7. **Rule 3**: Never run `ant compile` during routine dev/tests.
 
 ## 5. Full Reference
 Read [references/ant-reference.md](./references/ant-reference.md) for all flags, `Ant.*` globals, and verified `ant:*`/`node:*` modules.
