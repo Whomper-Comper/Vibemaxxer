@@ -1,5 +1,5 @@
 use crate::config::{
-    BotProfile, BotStore, BotTarget, LIBRARY_MANIFEST_FILE, LocalRuntime, default_antigravity_root,
+    BotProfile, BotStore, BotTarget, LIBRARY_MANIFEST_FILE, LocalRuntime, default_projects_root,
 };
 use crate::explorer::{self, EntryKind, FileContent, FileEntry, FileListing};
 use crate::local_ops::{
@@ -204,7 +204,7 @@ impl BotPanelState {
         if store.bots.is_empty() {
             let root = library_root
                 .clone()
-                .unwrap_or_else(default_antigravity_root);
+                .unwrap_or_else(default_projects_root);
             let mut imported = 0usize;
             if store.ensure_discord_antigravity_mcp(Some(&root)).unwrap_or(false) {
                 imported += 1;
@@ -3070,14 +3070,14 @@ impl BotPanelState {
                 if ui
                     .add_sized(
                         [ui.available_width(), 30.0],
-                        egui::Button::new("Import Local Bots from Antigravity library.json"),
+                        egui::Button::new("Import Local Bots from Project Library"),
                     )
                     .clicked()
                 {
                     let root = self
                         .library_root
                         .clone()
-                        .unwrap_or_else(default_antigravity_root);
+                        .unwrap_or_else(default_projects_root);
                     let manifest = root.join(LIBRARY_MANIFEST_FILE);
                     match self.store.import_from_library_manifest(&manifest, &root) {
                         Ok(n) => {

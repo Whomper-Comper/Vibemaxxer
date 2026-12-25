@@ -212,7 +212,7 @@ pub fn run_hygiene(root: &Path, cfg: &HygieneConfig) -> Vec<HygieneFinding> {
         }
     }
 
-    // 6. Optional library.json manifest check (when scanning an Antigravity Library root)
+    // 6. Optional library.json manifest check (when scanning the projects folder)
     let lib_manifest = abs_root.join("library.json");
     if lib_manifest.is_file() {
         check_library_manifest(&lib_manifest, &mut findings);

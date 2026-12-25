@@ -1,5 +1,5 @@
-use antigravity_library::model::{LaunchMode, LaunchProfile, LibraryManifest, resolve_root_and_manifest};
-use antigravity_library::scanner::{SyncOptions, sync_library};
+use project_library::model::{LaunchMode, LaunchProfile, LibraryManifest, resolve_root_and_manifest};
+use project_library::scanner::{SyncOptions, sync_library};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::collections::BTreeMap;
@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "antigravity-sync",
-    about = "Scan your Antigravity project library root and sync/validate library.json"
+    name = "project-sync",
+    about = "Keep library.json in step with your projects folder"
 )]
 struct Cli {
     #[arg(long)]

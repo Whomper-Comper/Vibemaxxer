@@ -184,7 +184,7 @@ fn detects_live_ephemeral_tcp_listener_and_free_port() {
 fn matches_library_json_canonical_entries_and_legacy_projects() {
     let tmp = TempDir::new().unwrap();
 
-    // Canonical antigravity-launcher `entries` schema
+    // Canonical project-library `entries` schema
     let canonical_lib = tmp.path().join("library_canonical.json");
     fs::write(
         &canonical_lib,

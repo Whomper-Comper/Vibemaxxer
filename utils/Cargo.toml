@@ -3,11 +3,12 @@
 [workspace]
 resolver = "3"
 members = [
-    "antigravity-launcher",
     "czkawka-lite",
     "local-bot-control-panel",
     "magnetar",
     "pharos",
+    "project-library",
+    "projects-dir",
     "radiant",
     "tesla",
 ]

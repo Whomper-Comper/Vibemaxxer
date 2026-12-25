@@ -706,7 +706,7 @@ impl BotStore {
         Ok(added)
     }
 
-    /// Imports runnable Discord bot entries from Antigravity Library's `library.json`.
+    /// Imports runnable Discord bot entries from the project library's `library.json`.
     pub fn import_from_library_manifest(
         &mut self,
         manifest_path: &Path,
@@ -909,7 +909,7 @@ impl BotStore {
     }
 
     /// Registers the active Rust `Discord-Antigravity-MCP` bot, preferring the
-    /// Antigravity Library mirror (`<root>\discord\discord-antigravity-mcp\discord-bot`)
+    /// project library copy (`<root>\discord\discord-antigravity-mcp\discord-bot`)
     /// before falling back to `Vibecode-QOL\Discord-Antigravity-MCP\discord-bot`.
     pub fn ensure_discord_antigravity_mcp(&mut self, library_root: Option<&Path>) -> Result<bool> {
         let mut candidates = Vec::new();
@@ -928,14 +928,14 @@ impl BotStore {
                 );
             }
         }
+        candidates.push(
+            default_projects_root()
+                .join("discord")
+                .join("discord-antigravity-mcp")
+                .join("discord-bot"),
+        );
         if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
             let dl = PathBuf::from(home).join("Downloads");
-            candidates.push(
-                dl.join("Antigravity")
-                    .join("discord")
-                    .join("discord-antigravity-mcp")
-                    .join("discord-bot"),
-            );
             candidates.push(
                 dl.join("Vibecode-QOL")
                     .join("Discord-Antigravity-MCP")
@@ -967,7 +967,7 @@ impl BotStore {
                     .and_then(read_git_origin_url)
             })
             .unwrap_or_default();
-        let entry_id = if norm.contains("\\antigravity\\discord\\discord-antigravity-mcp\\") {
+        let entry_id = if norm.contains("\\discord\\discord-antigravity-mcp\\") {
             "discord/discord-antigravity-mcp"
         } else {
             "vibemaxxer/discord-antigravity-mcp"
@@ -1011,14 +1011,11 @@ pub fn resolve_config_path(cli_config: Option<&Path>, library_root: Option<&Path
         }
         return dir.join(DEFAULT_CONFIG_FILE);
     }
-    default_antigravity_root().join(DEFAULT_CONFIG_FILE)
+    default_projects_root().join(DEFAULT_CONFIG_FILE)
 }
 
-pub fn default_antigravity_root() -> PathBuf {
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(|h| PathBuf::from(h).join("Downloads").join("Antigravity"))
-        .unwrap_or_else(|| PathBuf::from("Antigravity"))
+pub fn default_projects_root() -> PathBuf {
+    projects_dir::projects_dir()
 }
 
 pub fn strip_windows_quotes(raw: &str) -> String {

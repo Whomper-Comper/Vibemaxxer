@@ -67,7 +67,7 @@ impl From<&LaunchProfile> for ProfileDraft {
     }
 }
 
-pub struct AntigravityApp {
+pub struct LibraryApp {
     root_dir: PathBuf,
     manifest_path: PathBuf,
     manifest: LibraryManifest,
@@ -95,7 +95,7 @@ pub struct AntigravityApp {
     allow_close_now: bool,
 }
 
-impl AntigravityApp {
+impl LibraryApp {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         root_dir: PathBuf,
@@ -400,7 +400,7 @@ impl AntigravityApp {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("ANTIGRAVITY")
+                        RichText::new("PROJECT LIBRARY")
                             .strong()
                             .size(14.0)
                             .color(TEXT_PRIMARY),
@@ -1500,7 +1500,7 @@ impl AntigravityApp {
     }
 }
 
-impl eframe::App for AntigravityApp {
+impl eframe::App for LibraryApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.procs.poll_all();
         #[cfg(feature = "bot-panel")]

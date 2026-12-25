@@ -1,20 +1,20 @@
 [package]
-name = "antigravity-library"
+name = "project-library"
 version = "0.1.0"
 edition = "2024"
-description = "Pure-Rust native project launcher GUI and library sync CLI for unified Antigravity workspaces"
+description = "Pure-Rust native project launcher GUI and library sync CLI for a shared projects folder"
 
 [lib]
-name = "antigravity_library"
+name = "project_library"
 path = "src/lib.rs"
 
 [[bin]]
-name = "antigravity-library"
-path = "src/bin/antigravity-library.rs"
+name = "project-library"
+path = "src/bin/project-library.rs"
 
 [[bin]]
-name = "antigravity-sync"
-path = "src/bin/antigravity-sync.rs"
+name = "project-sync"
+path = "src/bin/project-sync.rs"
 
 [features]
 default = ["bot-panel"]
@@ -32,6 +32,7 @@ eframe = { version = "0.38", default-features = false, features = [
     "glow",
 ] }
 local-bot-control-panel = { path = "../local-bot-control-panel", optional = true }
+projects-dir = { path = "../projects-dir" }
 rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

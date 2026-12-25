@@ -2,8 +2,8 @@
 /**
  * install-tools.mjs — Vibemaxxer CLI Installer & Windows User PATH Manager.
  *
- * Deploys already-built Vibemaxxer release CLI binaries + a `finish-push.cmd`
- * shim into %USERPROFILE%\.vibemaxxer\bin\ and updates Windows User PATH cleanly.
+ * Deploys already-built Vibemaxxer release CLI binaries + small `.cmd` shims
+ * into %USERPROFILE%\.vibemaxxer\bin\ and updates Windows User PATH cleanly.
  *
  * Strictly obeys Rule 3: NEVER compiles release .exe binaries unless `--build`
  * is explicitly passed (and guarded by safety-guard.mjs).
@@ -22,9 +22,9 @@ const TOOL_CATALOG = [
   { name: "radiant", crateDir: "utils/radiant", bin: "radiant.exe", gui: false },
   { name: "pharos", crateDir: "utils/pharos", bin: "pharos.exe", gui: false },
   { name: "magnetar", crateDir: "utils/magnetar", bin: "magnetar.exe", gui: false },
-  { name: "antigravity-sync", crateDir: "utils/antigravity-launcher", bin: "antigravity-sync.exe", gui: false },
+  { name: "project-sync", crateDir: "utils/project-library", bin: "project-sync.exe", gui: false },
   { name: "czkawka-lite-cli", crateDir: "utils/czkawka-lite", bin: "czkawka-lite-cli.exe", gui: false },
-  { name: "antigravity-library", crateDir: "utils/antigravity-launcher", bin: "antigravity-library.exe", gui: true },
+  { name: "project-library", crateDir: "utils/project-library", bin: "project-library.exe", gui: true },
   { name: "czkawka-lite", crateDir: "utils/czkawka-lite", bin: "czkawka-lite.exe", gui: true },
   { name: "local-bot-panel", crateDir: "utils/local-bot-control-panel", bin: "local-bot-panel.exe", gui: true },
 ];
@@ -41,8 +41,21 @@ const RETIRED_BINS = [
   "dung-beetle.exe",
 ];
 
-const SHIM_NAME = "finish-push.cmd";
-const SHIM_BODY = `@echo off\r\n"%USERPROFILE%\\.ant\\bin\\ant.exe" "%USERPROFILE%\\.gemini\\config\\scripts\\finish-push.mjs" %*\r\n`;
+const antShim = (script) =>
+  `@echo off\r\n"%USERPROFILE%\\.ant\\bin\\ant.exe" "%USERPROFILE%\\.vibemaxxer\\scripts\\${script}" %*\r\n`;
+
+// Commands that are ANT scripts. `vibemaxxer sync` installs the scripts themselves.
+const SHIMS = [
+  { name: "finish-push.cmd", body: antShim("finish-push.mjs") },
+  { name: "vibemaxxer.cmd", body: antShim("vibemaxxer.mjs") },
+];
+
+// Renamed tools: the old name keeps working through a shim. Windows prefers an .exe over a
+// .cmd of the same name, so the old .exe is removed, but only once its replacement is there.
+const RENAMED = [
+  { oldBin: "antigravity-sync.exe", newBin: "project-sync.exe", shim: "antigravity-sync.cmd", body: `@echo off\r\n"%~dp0project-sync.exe" %*\r\n` },
+  { oldBin: "antigravity-library.exe", newBin: "project-library.exe", shim: "antigravity-library.cmd", body: `@echo off\r\nstart "" "%~dp0project-library.exe" %*\r\n` },
+];
 
 function usageText() {
   return `Usage:
@@ -50,13 +63,13 @@ function usageText() {
 
 Subcommands:
   status         Show built status, installed status, hash sync & User PATH state.
-  install        Copy built release CLIs + finish-push.cmd shim into bin dir & add to User PATH.
+  install        Copy built release CLIs + command shims into bin dir & add to User PATH.
   uninstall      Remove managed binaries/shims from bin dir (and optionally User PATH).
 
 Options:
   --repo <dir>       Path to Vibecode-QOL root (default: inferred from script location)
   --bin-dir <dir>    Install directory (default: %USERPROFILE%\\.vibemaxxer\\bin)
-  --include-gui      Include GUI apps (antigravity-library, czkawka-lite, local-bot-panel)
+  --include-gui      Include GUI apps (project-library, czkawka-lite, local-bot-panel)
   --build            Compile missing/stale release .exe binaries first (Rule 3 gated)
   --no-path          Do not modify Windows User PATH
   --remove-path      (uninstall) Also remove --bin-dir from Windows User PATH
@@ -236,17 +249,11 @@ function inspectTools(opts) {
     };
   });
 
-  const shimPath = path.join(opts.binDir, SHIM_NAME);
-  let shimInstalled = false;
-  let shimUpToDate = false;
-  if (fs.existsSync(shimPath)) {
-    shimInstalled = true;
-    try {
-      shimUpToDate = fs.readFileSync(shimPath, "utf8") === SHIM_BODY;
-    } catch {
-      shimUpToDate = false;
-    }
-  }
+  const shims = SHIMS.map(({ name, body }) => {
+    const p = path.join(opts.binDir, name);
+    const installed = fs.existsSync(p);
+    return { name, path: normSlashes(p), installed, up_to_date: installed && fs.readFileSync(p, "utf8") === body };
+  });
 
   const retiredPresent = RETIRED_BINS.filter((fname) =>
     fs.existsSync(path.join(opts.binDir, fname))
@@ -259,12 +266,7 @@ function inspectTools(opts) {
     repo: normSlashes(opts.repo),
     bin_dir: normSlashes(opts.binDir),
     in_user_path: inUserPath,
-    shim: {
-      name: SHIM_NAME,
-      path: normSlashes(shimPath),
-      installed: shimInstalled,
-      up_to_date: shimUpToDate,
-    },
+    shims,
     tools,
     retired_present: retiredPresent,
   };
@@ -278,7 +280,9 @@ function handleStatus(opts) {
   } else {
     console.log(`Installer repo   : ${state.repo}`);
     console.log(`Install bin dir  : ${state.bin_dir} (on User PATH: ${state.in_user_path ? "yes" : "no"})`);
-    console.log(`Shim             : ${state.shim.name} -> ${state.shim.up_to_date ? "up-to-date" : state.shim.installed ? "stale" : "not installed"}`);
+    for (const s of state.shims) {
+      console.log(`Shim             : ${s.name} -> ${s.up_to_date ? "up-to-date" : s.installed ? "stale" : "not installed"}`);
+    }
     for (const t of state.tools) {
       const buildTag = t.built ? "built" : "not-built";
       const instTag = t.up_to_date ? "installed(sync)" : t.installed ? "installed(stale)" : "not-installed";
@@ -347,12 +351,23 @@ function handleInstall(opts) {
     installedBins.push(t.bin);
   }
 
-  const shimPath = path.join(opts.binDir, SHIM_NAME);
-  if (!opts.dryRun) {
-    fs.writeFileSync(shimPath, SHIM_BODY, "utf8");
-  }
+  const shimsInstalled = [];
+  const writeShim = (name, body) => {
+    if (!opts.dryRun) fs.writeFileSync(path.join(opts.binDir, name), body, "utf8");
+    shimsInstalled.push(name);
+  };
+  for (const s of SHIMS) writeShim(s.name, s.body);
 
   const retiredRemoved = [];
+  for (const r of RENAMED) {
+    if (!installedBins.includes(r.newBin) && !fs.existsSync(path.join(opts.binDir, r.newBin))) continue;
+    const old = path.join(opts.binDir, r.oldBin);
+    if (fs.existsSync(old)) {
+      if (!opts.dryRun) fs.unlinkSync(old);
+      retiredRemoved.push(r.oldBin);
+    }
+    writeShim(r.shim, r.body);
+  }
   for (const fname of RETIRED_BINS) {
     const p = path.join(opts.binDir, fname);
     if (fs.existsSync(p)) {
@@ -393,7 +408,7 @@ function handleInstall(opts) {
     installed_bins: installedBins,
     skipped_unbuilt: skippedUnbuilt,
     retired_removed: retiredRemoved,
-    shim_installed: SHIM_NAME,
+    shims_installed: shimsInstalled,
     path_updated: pathUpdated,
     path_note: pathNote,
   };
@@ -403,7 +418,7 @@ function handleInstall(opts) {
   } else {
     const tag = opts.dryRun ? "[DRY RUN] " : "";
     console.log(`${tag}Installer target : ${report.bin_dir}`);
-    console.log(`${tag}Installed CLIs   : ${installedBins.length} (+ ${SHIM_NAME})`);
+    console.log(`${tag}Installed CLIs   : ${installedBins.length} (+ ${shimsInstalled.join(", ")})`);
     if (skippedUnbuilt.length > 0) {
       console.log(`${tag}Skipped unbuilt  : ${skippedUnbuilt.join(", ")} (pass --build if authorized)`);
     }
@@ -417,7 +432,7 @@ function handleInstall(opts) {
 
 function handleUninstall(opts) {
   const removed = [];
-  const candidates = [...TOOL_CATALOG.map((t) => t.bin), ...RETIRED_BINS, SHIM_NAME];
+  const candidates = [...TOOL_CATALOG.map((t) => t.bin), ...RETIRED_BINS, ...SHIMS.map((s) => s.name), ...RENAMED.flatMap((r) => [r.oldBin, r.shim])];
   for (const fname of candidates) {
     const p = path.join(opts.binDir, fname);
     if (fs.existsSync(p)) {

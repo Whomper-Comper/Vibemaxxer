@@ -1,9 +1,9 @@
-use antigravity_library::model::{
+use project_library::model::{
     AppEntry, LaunchMode, LaunchProfile, LibraryManifest, RunStats, resolve_root_and_manifest,
     title_case,
 };
-use antigravity_library::runner::{LogStream, ProcessManager, ProcessStatus, profile_summary};
-use antigravity_library::scanner::{SyncOptions, read_git_branch, sync_library};
+use project_library::runner::{LogStream, ProcessManager, ProcessStatus, profile_summary};
+use project_library::scanner::{SyncOptions, read_git_branch, sync_library};
 use std::collections::BTreeMap;
 use std::fs;
 use std::process::Command;
@@ -520,8 +520,8 @@ Start-Sleep -Seconds 30
 }
 
 #[test]
-fn antigravity_sync_cli_end_to_end() {
-    let exe = env!("CARGO_BIN_EXE_antigravity-sync");
+fn project_sync_cli_end_to_end() {
+    let exe = env!("CARGO_BIN_EXE_project-sync");
     let dir = TempDir::new().unwrap();
     let root = dir.path();
 

@@ -2,7 +2,7 @@
 
 use clap::Parser;
 use eframe::egui;
-use local_bot_control_panel::config::{BotStore, default_antigravity_root, resolve_config_path};
+use local_bot_control_panel::config::{BotStore, default_projects_root, resolve_config_path};
 use local_bot_control_panel::ui::StandaloneBotPanelApp;
 use std::path::PathBuf;
 
@@ -16,7 +16,7 @@ struct Args {
     #[arg(long)]
     config: Option<PathBuf>,
 
-    /// Optional Antigravity Library root folder (used for importing Discord bots from library.json)
+    /// Optional Project Library root folder (used for importing Discord bots from library.json)
     #[arg(long)]
     library_root: Option<PathBuf>,
 
@@ -32,7 +32,7 @@ struct Args {
 fn main() -> eframe::Result {
     let args = Args::parse();
     let library_root = args.library_root.or_else(|| {
-        let def = default_antigravity_root();
+        let def = default_projects_root();
         def.is_dir().then_some(def)
     });
     let config_path = resolve_config_path(args.config.as_deref(), library_root.as_deref());

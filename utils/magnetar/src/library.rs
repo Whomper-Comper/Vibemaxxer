@@ -10,15 +10,7 @@ pub struct LibraryProjectHint {
 }
 
 pub fn default_library_json() -> Option<PathBuf> {
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(|h| {
-            PathBuf::from(h)
-                .join("Downloads")
-                .join("Antigravity")
-                .join("library.json")
-        })
-        .filter(|p| p.is_file())
+    projects_dir::library_json()
 }
 
 pub fn load_library_hints(library_path: Option<&Path>) -> Vec<LibraryProjectHint> {
@@ -39,7 +31,7 @@ pub fn load_library_hints(library_path: Option<&Path>) -> Vec<LibraryProjectHint
         .map(PathBuf::from)
         .or_else(|| path.parent().map(|p| p.to_path_buf()));
 
-    // Support both canonical `entries` (antigravity-launcher schema) and legacy `projects`.
+    // Support both canonical `entries` (project-library schema) and legacy `projects`.
     let items = val
         .get("entries")
         .or_else(|| val.get("projects"))

@@ -16,7 +16,7 @@
       "managed": true,
       "repo": "",
       "branch": "main",
-      "localDir": "%USERPROFILE%\\Downloads\\Antigravity\\discord\\example-bot",
+      "localDir": "%USERPROFILE%\\Downloads\\Projects\\discord\\example-bot",
       "runtime": "auto",
       "startCmd": "",
       "startArgs": "",

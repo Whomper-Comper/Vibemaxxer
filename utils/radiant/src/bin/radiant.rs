@@ -61,7 +61,7 @@ enum Commands {
         #[arg(long)]
         md: bool,
     },
-    /// Watch Vibecode-QOL, Downloads\Antigravity, and extra roots for left-behind commits or dirty repos
+    /// Watch Vibecode-QOL, the projects folder, and extra roots for left-behind commits or dirty repos
     Watch {
         /// Extra root or repository path(s) to include
         #[arg(long)]
@@ -69,7 +69,7 @@ enum Commands {
         /// Override path to library.json
         #[arg(long)]
         library: Option<PathBuf>,
-        /// Skip default Vibecode-QOL and Downloads\Antigravity discovery (scan only --root/--library)
+        /// Skip default Vibecode-QOL and projects folder discovery (scan only --root/--library)
         #[arg(long)]
         no_default_roots: bool,
         /// Show only repositories that have alerts

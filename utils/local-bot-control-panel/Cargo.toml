@@ -2,7 +2,7 @@
 name = "local-bot-control-panel"
 version = "0.1.0"
 edition = "2024"
-description = "Dual-mode Windows Local + Oracle Cloud VM (SSH/PM2) Discord Bot Control Panel — standalone egui app and embeddable Antigravity Library panel"
+description = "Dual-mode Windows Local + Oracle Cloud VM (SSH/PM2) Discord Bot Control Panel — standalone egui app and embeddable Project Library panel"
 
 [lib]
 name = "local_bot_control_panel"
@@ -24,6 +24,7 @@ eframe = { version = "0.38", default-features = false, features = [
     "links",
     "glow",
 ] }
+projects-dir = { path = "../projects-dir" }
 rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -175,7 +175,7 @@ fn main() -> Result<ExitCode> {
             let opts = AuditOptions {
                 scope: scope.into(),
                 repo_dir: repo,
-                library_dir: library.or_else(|| default_user_subdir(&["Downloads", "Antigravity"])),
+                library_dir: library.or_else(|| Some(projects_dir::projects_dir())),
                 gemini_root: gemini_root.or_else(|| default_user_subdir(&[".gemini"])),
                 active_conv,
             };
@@ -228,7 +228,7 @@ fn main() -> Result<ExitCode> {
             let opts = AuditOptions {
                 scope: scope.into(),
                 repo_dir: repo,
-                library_dir: library.or_else(|| default_user_subdir(&["Downloads", "Antigravity"])),
+                library_dir: library.or_else(|| Some(projects_dir::projects_dir())),
                 gemini_root: gemini_root.or_else(|| default_user_subdir(&[".gemini"])),
                 active_conv,
             };

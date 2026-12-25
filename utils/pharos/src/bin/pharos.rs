@@ -47,7 +47,7 @@ enum Commands {
         /// Target repository directory
         #[arg(default_value = ".")]
         dir: PathBuf,
-        /// Also scan project .venv folders listed in Downloads/Antigravity/library.json
+        /// Also scan project .venv folders listed in the project library
         #[arg(long)]
         scan_library: bool,
         /// Emit compact JSON

@@ -526,13 +526,16 @@ impl DuplicateCheckerApp {
 
                 // Quick-add common user folders
                 ui.horizontal_wrapped(|ui| {
-                    for (label, rel) in [
-                        ("Downloads", "Downloads"),
-                        ("Documents", "Documents"),
-                        ("Desktop", "Desktop"),
-                        ("Antigravity", "Downloads\\Antigravity"),
+                    for (label, dir) in [
+                        ("Downloads", default_user_dir("Downloads")),
+                        ("Documents", default_user_dir("Documents")),
+                        ("Desktop", default_user_dir("Desktop")),
+                        (
+                            "Projects",
+                            Some(projects_dir::projects_dir()).filter(|p| p.is_dir()),
+                        ),
                     ] {
-                        if let Some(p) = default_user_dir(rel) {
+                        if let Some(p) = dir {
                             let already = self.config.dirs.contains(&p);
                             let chip = egui::Button::new(
                                 RichText::new(format!("+ {label}"))

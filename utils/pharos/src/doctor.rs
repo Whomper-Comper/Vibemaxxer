@@ -357,11 +357,7 @@ pub fn check_venv(venv_dir: &Path) -> VenvCheck {
 }
 
 fn load_library_project_paths() -> Option<Vec<PathBuf>> {
-    let user = std::env::var_os("USERPROFILE")?;
-    let lib_file = PathBuf::from(user)
-        .join("Downloads")
-        .join("Antigravity")
-        .join("library.json");
+    let lib_file = projects_dir::library_json()?;
     let raw = fs::read_to_string(&lib_file).ok()?;
     let val: Value = serde_json::from_str(&raw).ok()?;
     let root_dir = val

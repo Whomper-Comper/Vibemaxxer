@@ -12,22 +12,11 @@ pub fn default_vibecode_qol() -> Option<PathBuf> {
 }
 
 pub fn default_library_json() -> Option<PathBuf> {
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(|h| {
-            PathBuf::from(h)
-                .join("Downloads")
-                .join("Antigravity")
-                .join("library.json")
-        })
-        .filter(|p| p.is_file())
+    projects_dir::library_json()
 }
 
-pub fn default_antigravity_root() -> Option<PathBuf> {
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(|h| PathBuf::from(h).join("Downloads").join("Antigravity"))
-        .filter(|p| p.is_dir())
+pub fn default_projects_root() -> Option<PathBuf> {
+    Some(projects_dir::projects_dir()).filter(|p| p.is_dir())
 }
 
 pub fn discover_repos(opts: &WatchOptions) -> Vec<PathBuf> {
@@ -43,8 +32,8 @@ pub fn discover_repos(opts: &WatchOptions) -> Vec<PathBuf> {
                 insert_if_git(&p, &mut by_key);
             }
         }
-        if let Some(ag) = default_antigravity_root() {
-            scan_for_git_repos(&ag, 0, 2, &mut by_key);
+        if let Some(root) = default_projects_root() {
+            scan_for_git_repos(&root, 0, 2, &mut by_key);
         }
     } else if let Some(ref lp) = opts.library_json {
         for p in load_library_paths(lp) {

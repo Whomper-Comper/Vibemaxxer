@@ -9,10 +9,7 @@ pub const DEFAULT_BROWSER_EXE: &str = r"C:\Program Files\Mozilla Firefox\firefox
 pub const MANIFEST_FILE_NAME: &str = "library.json";
 
 pub fn default_root_dir_path() -> PathBuf {
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(|home| PathBuf::from(home).join("Downloads").join("Antigravity"))
-        .unwrap_or_else(|| PathBuf::from("Antigravity"))
+    projects_dir::projects_dir()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -371,10 +368,7 @@ pub fn resolve_root_and_manifest(cli_root: Option<&Path>) -> (PathBuf, PathBuf) 
         return (r.clone(), r.join(MANIFEST_FILE_NAME));
     }
 
-    if let Ok(env_root) = std::env::var("ANTIGRAVITY_ROOT")
-        && !env_root.trim().is_empty()
-    {
-        let r = PathBuf::from(env_root);
+    if let Some(r) = projects_dir::from_env() {
         return (r.clone(), r.join(MANIFEST_FILE_NAME));
     }
 
@@ -383,7 +377,7 @@ pub fn resolve_root_and_manifest(cli_root: Option<&Path>) -> (PathBuf, PathBuf) 
     {
         for anc in dir.ancestors().take(4) {
             if anc.join(MANIFEST_FILE_NAME).is_file() {
-                return (anc.to_path_buf(), anc.join(MANIFEST_FILE_NAME));
+                return preferred_root(anc);
             }
         }
     }
@@ -391,13 +385,26 @@ pub fn resolve_root_and_manifest(cli_root: Option<&Path>) -> (PathBuf, PathBuf) 
     if let Ok(cwd) = std::env::current_dir() {
         for anc in cwd.ancestors().take(4) {
             if anc.join(MANIFEST_FILE_NAME).is_file() {
-                return (anc.to_path_buf(), anc.join(MANIFEST_FILE_NAME));
+                return preferred_root(anc);
             }
         }
     }
 
     let r = default_root_dir_path();
     (r.clone(), r.join(MANIFEST_FILE_NAME))
+}
+
+/// When `found` is the default folder reached through its old, linked path, use the real path,
+/// so library.json never records the link.
+fn preferred_root(found: &Path) -> (PathBuf, PathBuf) {
+    let default = default_root_dir_path();
+    let same = matches!(
+        (fs::canonicalize(found), fs::canonicalize(&default)),
+        (Ok(a), Ok(b)) if a == b
+    );
+    let root = if same { default } else { found.to_path_buf() };
+    let manifest = root.join(MANIFEST_FILE_NAME);
+    (root, manifest)
 }
 
 pub fn now_iso() -> String {

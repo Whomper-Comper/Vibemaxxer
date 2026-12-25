@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use antigravity_library::model::resolve_root_and_manifest;
-use antigravity_library::ui::AntigravityApp;
+use project_library::model::resolve_root_and_manifest;
+use project_library::ui::LibraryApp;
 use clap::{Parser, ValueEnum};
 use eframe::egui;
 use std::path::PathBuf;
@@ -14,8 +14,8 @@ enum InitialView {
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "antigravity-library",
-    about = "Antigravity Native Project Launcher & Unified Bot Control Panel"
+    name = "project-library",
+    about = "Project launcher and bot control panel"
 )]
 struct Args {
     /// Override library root directory containing library.json
@@ -39,17 +39,17 @@ fn main() -> eframe::Result {
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Antigravity Library")
+            .with_title("Project Library")
             .with_inner_size([1240.0, 780.0])
             .with_min_inner_size([860.0, 540.0]),
         ..Default::default()
     };
 
     eframe::run_native(
-        "Antigravity Library",
+        "Project Library",
         options,
         Box::new(move |cc| {
-            Ok(Box::new(AntigravityApp::new_with_options(
+            Ok(Box::new(LibraryApp::new_with_options(
                 cc,
                 root_dir,
                 manifest_path,
