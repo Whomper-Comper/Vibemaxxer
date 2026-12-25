@@ -1,0 +1,4 @@
+# These files are installed byte for byte, so a checkout must not change their line endings.
+Agent-Instructions/** text=auto eol=lf
+actions/** text=auto eol=lf
+claude/** text=auto eol=lf
