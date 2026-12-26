@@ -10,9 +10,8 @@ Claude Code and Antigravity use the same rules, skills, hooks, playbooks, tools 
 | `Agent-Instructions/skills/*` (11 skills) | `~/.claude/skills/*` | Same `SKILL.md` files. |
 | `actions/*.md` (4 playbooks) | `/vm-<action>` commands | `~/.claude/commands/vm-*.md`, each pointing at the shared playbook in `~/.vibemaxxer/actions/`. |
 | `hooks/safety-guard.mjs` | `PreToolUse` on shell and file-editing tools | [`claude-hook-adapter.mjs`](./hooks/claude-hook-adapter.mjs) calls the shared guard. A flagged command becomes a permission prompt and a protected file is blocked; otherwise Claude Code's own permissions decide. If the guard cannot load, it asks. |
-| `hooks/long-work-ping.mjs` | `UserPromptSubmit` + `Stop` | Same adapter. |
-| `scripts/finish-push.mjs`, `scripts/vibemaxxer.mjs` | `~/.vibemaxxer/scripts/` | Shared by all agents. |
-| Discord MCP | User-level MCP in `~/.claude.json` | See below. |
+| `hooks/long-work-ping.mjs` | `UserPromptSubmit` + `Stop` | Same adapter. Sends the [Discord ping](../README.md#discord-pings) when a long turn ends. |
+| `scripts/finish-push.mjs` (with its `finish-push/` folder), `scripts/vibemaxxer.mjs` | `~/.vibemaxxer/scripts/` | Shared by all agents. |
 | Rust CLIs (`tesla`, `radiant`, `pharos`, `magnetar`, …) | Unchanged | Install with `scripts/install-tools.mjs`. |
 
 ## Install
@@ -29,17 +28,6 @@ Add `--agent claude` to leave Antigravity alone (`claude\scripts\sync-claude.mjs
 Options: `--no-backup`, `--json`, `--claude-dir <dir>` (other config folder), `--runtime <path-to-ant.exe>` (default `%USERPROFILE%\.ant\bin\ant.exe`, else `ant` on PATH). `--agent claude --uninstall` removes what was installed for Claude Code and keeps your own hooks, settings and CLAUDE.md text; the shared files in `~/.vibemaxxer` stay for other agents.
 
 Check the result with `vibemaxxer status` or `pharos sync-status --agent claude`.
-
-### Discord MCP
-
-With Claude Code closed, point the existing installer at Claude Code's user config:
-
-```powershell
-cd .\Discord-Antigravity-MCP\mcp
-ant .\install.mjs --config "$env:USERPROFILE\.claude.json" --profile default --token <YOUR_PROFILE_MCP_TOKEN>
-```
-
-Check with `claude mcp list`. Rule 14 still applies: only use it in Discord sessions.
 
 ## Test
 

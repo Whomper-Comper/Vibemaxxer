@@ -1,5 +1,8 @@
 # Discord-Antigravity-MCP
 
+> [!WARNING]
+> **Deprecated for now (December 2026).** The code stays here and still works, but it gets no new work and is not part of the default checks. For a Discord ping when an agent finishes, no bot is needed: see [Discord pings](../README.md#discord-pings).
+
 Connect Discord, GitHub, and Antigravity with per-user profiles, immutable project/chat allowlists, delegated guest permissions & quotas, GitHub commit history alerts, automatic long-work Discord pings, and an embedded Antigravity-style dark Web UI / Discord Activity.
 
 ## Two-Folder Layout

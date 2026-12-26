@@ -1,5 +1,7 @@
 # Discord-Antigravity-MCP Project Instructions
 
+**Deprecated for now: do not work on this project or start the bot unless the user asks for it by name.** The default checks skip it; run the commands below by hand if you do change something.
+
 ## Hard Immutability Boundary
 
 - **NEVER edit, overwrite, or delete `discord-bot/access-policy.toml` or `discord-bot/.env`.** They are user-managed policy and secret files (mechanically blocked by `safety-guard.mjs`). Only edit `discord-bot/access-policy.example.toml` or `discord-bot/.env.example`.

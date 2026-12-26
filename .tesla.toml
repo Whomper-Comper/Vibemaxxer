@@ -1,3 +1,6 @@
+# Deprecated: its tests are run by hand (see its AGENTS.md).
+exclude_dirs = ["Discord-Antigravity-MCP"]
+
 # ANT suites that live outside the folders tesla detects on its own.
 [[custom]]
 name = "Claude Code adapter tests"

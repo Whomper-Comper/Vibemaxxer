@@ -57,8 +57,9 @@ Work autonomously within the user's request, verify changes before claiming succ
 ## 13. Dependency Hygiene
 - Prefer runtime/stdlib APIs over heavy packages; do not alter unrelated dependencies; keep lockfiles (`ant.lock`, Python venv/lockfile) clean.
 
-## 14. Discord-Antigravity MCP & Immutable Policy
-- Skip `discord-antigravity` in regular local chats. Call it (`get_mcp_context`, `claim_task`, `complete_task`) ONLY when prompted with `[Discord Session Context]` or explicitly asked about Discord tasks/usage/GitHub/notify. Read referenced `context_file`, honor guest limits, and report back via `complete_task`/`discord_notify_user`.
+## 14. Discord Pings & Immutable Policy
+- A hook pings the user on Discord when a long task ends (settings: `.env` in `Vibecode-QOL`); do not send your own. Only when asked for a ping, run `vibemaxxer ping "<short message>"`, without secrets, code or paths.
+- The Discord bot (`Discord-Antigravity-MCP`) is deprecated: do not start it or use its MCP tools unless asked by name.
 - Never edit or delete `access-policy.toml` or `discord-bot/.env` (`*.example.*` templates only).
 
 ## 15. UI & Visual Style Default (Sleek Square Black, No Glow)

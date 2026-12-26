@@ -210,23 +210,14 @@ impl BotPanelState {
         let mut store = BotStore::load_or_init(&config_path).unwrap_or_default();
         let mut save_status = "Loaded configuration".to_string();
 
-        // First-run convenience: if config has no bots yet, register Discord-Antigravity-MCP and library.json bots.
+        // First-run convenience: if config has no bots yet, add the bots listed in library.json.
         if store.bots.is_empty() {
             let root = library_root.clone().unwrap_or_else(default_projects_root);
-            let mut imported = 0usize;
-            if store
-                .ensure_discord_antigravity_mcp(Some(&root))
-                .unwrap_or(false)
-            {
-                imported += 1;
-            }
             let manifest = root.join(LIBRARY_MANIFEST_FILE);
             if manifest.is_file()
-                && let Ok(n) = store.import_from_library_manifest(&manifest, &root)
+                && let Ok(imported) = store.import_from_library_manifest(&manifest, &root)
+                && imported > 0
             {
-                imported += n;
-            }
-            if imported > 0 {
                 let _ = store.save_atomic(&config_path);
                 save_status = format!("Auto-imported {imported} Discord bot(s)");
             }
