@@ -16,9 +16,9 @@ path = "src/bin/pharos.rs"
 anyhow = "1"
 blake3 = "1"
 clap = { version = "4", features = ["derive"] }
-projects-dir = { path = "../projects-dir" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+toolkit-core = { path = "../toolkit-core" }
 
 [dev-dependencies]
 tempfile = "3"

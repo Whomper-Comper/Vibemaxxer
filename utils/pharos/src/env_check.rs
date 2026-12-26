@@ -4,10 +4,7 @@ use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
+use toolkit_core::process::git_command;
 
 const SKIP_DIRS: &[&str] = &[
     ".git",
@@ -163,16 +160,9 @@ fn check_git_ignored(repo_root: &Path, rel: &str) -> Option<bool> {
     if !repo_root.join(".git").exists() {
         return None;
     }
-    let mut cmd = Command::new("git");
-    cmd.arg("-C")
-        .arg(repo_root)
-        .args(["check-ignore", "-q", rel])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(crate::common::CREATE_NO_WINDOW);
-    let status = cmd.status().ok()?;
+    let status = git_command(repo_root, &["check-ignore", "-q", rel])
+        .status()
+        .ok()?;
     Some(status.success())
 }
 

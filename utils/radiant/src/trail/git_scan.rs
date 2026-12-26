@@ -1,4 +1,4 @@
-use crate::common::run_git;
+use toolkit_core::process::run_git;
 use crate::trail::model::TodoMarker;
 use std::collections::BTreeSet;
 use std::fs;

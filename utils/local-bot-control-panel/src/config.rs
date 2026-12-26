@@ -1015,7 +1015,7 @@ pub fn resolve_config_path(cli_config: Option<&Path>, library_root: Option<&Path
 }
 
 pub fn default_projects_root() -> PathBuf {
-    projects_dir::projects_dir()
+    toolkit_core::projects::projects_dir()
 }
 
 pub fn strip_windows_quotes(raw: &str) -> String {

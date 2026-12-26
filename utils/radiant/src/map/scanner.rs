@@ -1,4 +1,4 @@
-use crate::common::{is_reparse_or_symlink, strip_verbatim};
+use toolkit_core::paths::{is_reparse_or_symlink, strip_verbatim};
 use crate::map::git::{collect_git_summary, list_git_files};
 use crate::map::model::{MapOptions, RepoMap};
 use crate::map::symbols::extract_repo_symbols;

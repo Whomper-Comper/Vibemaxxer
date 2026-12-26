@@ -532,7 +532,7 @@ impl DuplicateCheckerApp {
                         ("Desktop", default_user_dir("Desktop")),
                         (
                             "Projects",
-                            Some(projects_dir::projects_dir()).filter(|p| p.is_dir()),
+                            Some(toolkit_core::projects::projects_dir()).filter(|p| p.is_dir()),
                         ),
                     ] {
                         if let Some(p) = dir {
@@ -561,7 +561,7 @@ impl DuplicateCheckerApp {
                             );
                         }
                         for (idx, dir) in self.config.dirs.iter().enumerate() {
-                            card_frame().inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| {
+                            card_frame(10).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.add_enabled(
                                         !scanning,
@@ -662,7 +662,7 @@ impl DuplicateCheckerApp {
                             .strong()
                             .color(TEXT_SECONDARY),
                     );
-                    card_frame().show(ui, |ui| {
+                    card_frame(10).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         stat_row(ui, "Files scanned", &out.stats.files_visited.to_string());
                         stat_row(ui, "Dirs walked", &out.stats.dirs_visited.to_string());
@@ -785,7 +785,7 @@ impl DuplicateCheckerApp {
                 .count();
             let all_selected = checked_in_group == group.files.len();
 
-            card_frame().show(ui, |ui| {
+            card_frame(10).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     let toggle_lbl = if collapsed { "▶" } else { "▼" };

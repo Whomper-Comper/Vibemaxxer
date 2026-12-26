@@ -5,13 +5,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use toolkit_core::process::run_git;
 
 const MAX_SCAN_FILE_BYTES: u64 = 512 * 1024;
 const IGNORE_MARKER: &str = "tesla:ignore";
@@ -239,19 +233,7 @@ fn list_git_files(root: &Path) -> Option<GitInventory> {
 }
 
 fn run_git_lines(root: &Path, args: &[&str]) -> Option<Vec<String>> {
-    let mut cmd = Command::new("git");
-    cmd.args(args)
-        .current_dir(root)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    let out = cmd.output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let raw = String::from_utf8_lossy(&out.stdout);
+    let raw = run_git(root, args)?;
     Some(
         raw.lines()
             .map(|l| l.trim().replace('\\', "/"))

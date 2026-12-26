@@ -1,5 +1,4 @@
 use crate::model::{AppEntry, LaunchMode, LaunchProfile};
-use crate::win_job::{JobHandle, create_kill_on_close_job};
 use anyhow::{Context, Result};
 use chrono::Local;
 use std::collections::{HashMap, VecDeque};
@@ -8,14 +7,14 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use toolkit_core::job::{JobHandle, create_kill_on_close_job};
+use toolkit_core::process::hide_window;
 
 #[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[cfg(windows)]
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
@@ -223,8 +222,7 @@ impl ProcessManager {
                 cmd.stdin(Stdio::null())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
-                #[cfg(windows)]
-                cmd.creation_flags(CREATE_NO_WINDOW);
+                hide_window(&mut cmd);
             }
             LaunchMode::GuiWindow => {
                 cmd.stdin(Stdio::null())

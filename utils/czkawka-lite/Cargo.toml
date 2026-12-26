@@ -29,13 +29,14 @@ eframe = { version = "0.38", default-features = false, features = [
     "links",
     "glow",
 ] }
+gui-theme = { path = "../gui-theme" }
 file-id = "0.2"
-projects-dir = { path = "../projects-dir" }
 rayon = "1"
 rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 trash = "5"
+toolkit-core = { path = "../toolkit-core" }
 
 [dev-dependencies]
 tempfile = "3"

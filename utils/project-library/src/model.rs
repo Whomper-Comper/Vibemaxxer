@@ -9,7 +9,7 @@ pub const DEFAULT_BROWSER_EXE: &str = r"C:\Program Files\Mozilla Firefox\firefox
 pub const MANIFEST_FILE_NAME: &str = "library.json";
 
 pub fn default_root_dir_path() -> PathBuf {
-    projects_dir::projects_dir()
+    toolkit_core::projects::projects_dir()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -368,7 +368,7 @@ pub fn resolve_root_and_manifest(cli_root: Option<&Path>) -> (PathBuf, PathBuf) 
         return (r.clone(), r.join(MANIFEST_FILE_NAME));
     }
 
-    if let Some(r) = projects_dir::from_env() {
+    if let Some(r) = toolkit_core::projects::from_env() {
         return (r.clone(), r.join(MANIFEST_FILE_NAME));
     }
 

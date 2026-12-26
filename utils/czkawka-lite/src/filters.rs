@@ -2,6 +2,8 @@ use crate::model::ScanConfig;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub use toolkit_core::paths::{is_reparse_or_symlink, strip_verbatim as strip_verbatim_prefix};
+
 /// Developer, VCS, cache, and system directories excluded by default so build
 /// artifacts do not flood duplicate scans with noisy false positives.
 pub const DEFAULT_EXCLUDED_DIR_NAMES: &[&str] = &[
@@ -17,23 +19,6 @@ pub const DEFAULT_EXCLUDED_DIR_NAMES: &[&str] = &[
     "$recycle.bin",
     "system volume information",
 ];
-
-/// Returns true when metadata represents a symlink or Windows NTFS junction /
-/// reparse point (e.g., compatibility junctions under AppData\Local).
-pub fn is_reparse_or_symlink(meta: &fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-        if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
-            return true;
-        }
-    }
-    false
-}
 
 /// Checks whether a directory should be skipped during traversal.
 pub fn should_exclude_dir(path: &Path, config: &ScanConfig) -> bool {
@@ -165,23 +150,6 @@ pub fn is_temp_or_bak_file(path: &Path) -> bool {
         || lower.ends_with(".temp")
         || lower.ends_with(".dmp")
         || lower.contains(".pre-") && lower.ends_with(".bak")
-}
-
-/// Removes Windows `\\?\` verbatim prefix produced by `fs::canonicalize` so paths
-/// display cleanly and work with `explorer.exe /select,`.
-pub fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
-    #[cfg(windows)]
-    {
-        if let Some(s) = path.to_str() {
-            if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
-                return PathBuf::from(format!(r"\\{rest}"));
-            }
-            if let Some(rest) = s.strip_prefix(r"\\?\") {
-                return PathBuf::from(rest);
-            }
-        }
-    }
-    path
 }
 
 /// Removes child root directories that are already covered by an ancestor root

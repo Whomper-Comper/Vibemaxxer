@@ -1,4 +1,4 @@
-use crate::common::strip_verbatim;
+use toolkit_core::paths::strip_verbatim;
 use crate::trail::git_scan::collect_git_trail;
 use crate::trail::model::{ActivePort, TrailReport};
 use crate::trail::triage::triage_untracked;

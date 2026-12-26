@@ -556,12 +556,13 @@ dependencies = [
  "clap",
  "eframe",
  "file-id",
- "projects-dir",
+ "gui-theme",
  "rayon",
  "rfd",
  "serde",
  "serde_json",
  "tempfile",
+ "toolkit-core",
  "trash",
 ]
 
@@ -1117,6 +1118,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gui-theme"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+]
+
+[[package]]
 name = "guillotiere"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1543,12 +1551,13 @@ dependencies = [
  "chrono",
  "clap",
  "eframe",
- "projects-dir",
+ "gui-theme",
  "rfd",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
+ "toolkit-core",
  "uuid",
  "windows-sys 0.60.2",
 ]
@@ -1574,11 +1583,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
- "projects-dir",
  "rayon",
  "serde",
  "serde_json",
  "tempfile",
+ "toolkit-core",
  "windows-sys 0.60.2",
 ]
 
@@ -2077,10 +2086,10 @@ dependencies = [
  "anyhow",
  "blake3",
  "clap",
- "projects-dir",
  "serde",
  "serde_json",
  "tempfile",
+ "toolkit-core",
 ]
 
 [[package]]
@@ -2229,20 +2238,14 @@ dependencies = [
  "chrono",
  "clap",
  "eframe",
+ "gui-theme",
  "local-bot-control-panel",
- "projects-dir",
  "rfd",
  "serde",
  "serde_json",
  "tempfile",
+ "toolkit-core",
  "windows-sys 0.60.2",
-]
-
-[[package]]
-name = "projects-dir"
-version = "0.1.0"
-dependencies = [
- "tempfile",
 ]
 
 [[package]]
@@ -2288,11 +2291,11 @@ dependencies = [
  "anyhow",
  "clap",
  "magnetar",
- "projects-dir",
  "rayon",
  "serde",
  "serde_json",
  "tempfile",
+ "toolkit-core",
 ]
 
 [[package]]
@@ -2733,6 +2736,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+ "toolkit-core",
  "windows-sys 0.60.2",
 ]
 
@@ -2879,6 +2883,16 @@ name = "toml_write"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d99f8c9a7727884afe522e9bd5edbfc91a3312b36a77b5fb8926e4c31a41801"
+
+[[package]]
+name = "toolkit-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "tempfile",
+ "windows-sys 0.60.2",
+]
 
 [[package]]
 name = "tracing"

@@ -3,75 +3,11 @@ use rayon::prelude::*;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use toolkit_core::process::run_git;
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-pub fn format_bytes(bytes: u64) -> String {
-    if bytes == 0 {
-        return "0 B".to_string();
-    }
-    const UNITS: &[&str] = &["B", "KB", "MB", "GB", "TB"];
-    let mut val = bytes as f64;
-    let mut idx = 0usize;
-    while val >= 1024.0 && idx < UNITS.len() - 1 {
-        val /= 1024.0;
-        idx += 1;
-    }
-    if idx == 0 {
-        format!("{bytes} B")
-    } else if val >= 100.0 {
-        format!("{val:.0} {}", UNITS[idx])
-    } else {
-        format!("{val:.1} {}", UNITS[idx])
-    }
-}
-
-pub fn norm_slashes(p: &Path) -> String {
-    strip_verbatim(p.to_path_buf())
-        .to_string_lossy()
-        .replace('\\', "/")
-}
-
-pub fn norm_key(p: &Path) -> String {
-    let s = norm_slashes(p).trim_end_matches('/').to_string();
-    if cfg!(windows) {
-        s.to_ascii_lowercase()
-    } else {
-        s
-    }
-}
-
-pub fn strip_verbatim(path: PathBuf) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let s = path.to_string_lossy();
-        if let Some(stripped) = s.strip_prefix(r"\\?\") {
-            return PathBuf::from(stripped);
-        }
-    }
-    path
-}
-
-/// Returns true when metadata represents a symlink or Windows NTFS junction/reparse point.
-pub fn is_reparse_or_symlink(meta: &fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-        if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
-            return true;
-        }
-    }
-    false
-}
+pub use toolkit_core::paths::{
+    format_bytes, is_reparse_or_symlink, norm_key, norm_slashes, strip_verbatim,
+};
 
 /// Measures a file or directory tree safely in parallel, skipping junctions/symlinks.
 pub fn measure_path_bytes(path: &Path) -> u64 {
@@ -181,24 +117,10 @@ pub fn list_tracked_files(repo_root: &Path) -> HashSet<String> {
     if !repo_root.join(".git").exists() {
         return set;
     }
-    let mut cmd = Command::new("git");
-    cmd.arg("-C")
-        .arg(repo_root)
-        .arg("-c")
-        .arg("core.quotepath=false")
-        .args(["ls-files"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    let Ok(out) = cmd.output() else {
+    let Some(out) = run_git(repo_root, &["ls-files"]) else {
         return set;
     };
-    if !out.status.success() {
-        return set;
-    }
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
+    for line in out.lines() {
         let t = line.trim().replace('\\', "/");
         if !t.is_empty() {
             set.insert(if cfg!(windows) {

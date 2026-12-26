@@ -1,8 +1,7 @@
-use crate::logs::{compact_failure_tail, strip_ansi as logs_strip_ansi};
+use crate::logs::compact_failure_tail;
 use crate::model::{CheckKind, CheckOutcome, CheckSpec, CheckStatus, StackKind};
 use crate::resources::cargo_job_limit;
 use crate::safety::forbidden_exe_builder_reason;
-use crate::win_job::create_kill_on_close_job;
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -11,14 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+use toolkit_core::job::create_kill_on_close_job;
+use toolkit_core::process::hide_window;
+
+pub use toolkit_core::text::strip_ansi;
 
 #[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const MAX_CAPTURE_LINES: usize = 2_000;
 pub const DEFAULT_MAX_TAIL_LINES: usize = 25;
@@ -254,8 +252,7 @@ fn run_process(
     for (k, v) in &spec.env {
         cmd.env(k, v);
     }
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    hide_window(&mut cmd);
 
     let mut child = cmd.spawn()?;
 
@@ -498,6 +495,3 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
     }
 }
 
-pub fn strip_ansi(input: &str) -> String {
-    logs_strip_ansi(input)
-}

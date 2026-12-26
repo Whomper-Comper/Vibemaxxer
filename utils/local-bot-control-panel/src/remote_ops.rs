@@ -13,14 +13,10 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
+use toolkit_core::process::hide_window;
 
 #[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub const SSH_OPTS: &[&str] = &[
     "-o",
@@ -537,8 +533,7 @@ pub fn run_ssh_capture(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    hide_window(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|e| anyhow::anyhow!("Failed to launch ssh: {e}"))?;
     let job = create_kill_on_close_job().ok();
@@ -612,8 +607,7 @@ pub fn run_scp_file(server: &ServerConfig, local_file: &Path, remote_path: &str)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    hide_window(&mut cmd);
     let out = cmd.output()?;
     if out.status.success() {
         Ok(0)

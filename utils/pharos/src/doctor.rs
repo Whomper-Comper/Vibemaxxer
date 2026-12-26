@@ -6,9 +6,8 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
+use toolkit_core::library::read_entries;
+use toolkit_core::process::{git_command, hide_window};
 
 pub fn run_doctor(
     root: &Path,
@@ -105,8 +104,7 @@ fn run_capture(program: &str, args: &[&str]) -> Option<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    cmd.creation_flags(crate::common::CREATE_NO_WINDOW);
+    hide_window(&mut cmd);
     let out = cmd.output().ok()?;
     if !out.status.success() {
         return None;
@@ -231,16 +229,7 @@ fn probe_tesla(repo_root: &Path) -> ToolProbe {
 }
 
 fn check_git_email(repo_root: &Path) -> (bool, String) {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C")
-        .arg(repo_root)
-        .args(["config", "user.email"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(crate::common::CREATE_NO_WINDOW);
-    let Ok(out) = cmd.output() else {
+    let Ok(out) = git_command(repo_root, &["config", "user.email"]).output() else {
         return (true, "unavailable".to_string());
     };
     if !out.status.success() {
@@ -378,35 +367,12 @@ pub fn check_venv(venv_dir: &Path) -> VenvCheck {
 }
 
 fn load_library_project_paths() -> Option<Vec<PathBuf>> {
-    let lib_file = projects_dir::library_json()?;
-    let raw = fs::read_to_string(&lib_file).ok()?;
-    let val: Value = serde_json::from_str(&raw).ok()?;
-    let root_dir = val
-        .get("settings")
-        .and_then(|s| s.get("root_dir"))
-        .and_then(|v| v.as_str())
-        .map(PathBuf::from)
-        .or_else(|| lib_file.parent().map(|p| p.to_path_buf()));
-    let items = val
-        .get("entries")
-        .or_else(|| val.get("projects"))?
-        .as_array()?;
-    let mut out = Vec::new();
-    for p in items {
-        if let Some(path_str) = p.get("path").and_then(|v| v.as_str()) {
-            let pb = PathBuf::from(path_str);
-            if pb.is_dir() {
-                out.push(pb);
-            }
-        } else if let (Some(rd), Some(rel)) = (
-            root_dir.as_deref(),
-            p.get("relative_path").and_then(|v| v.as_str()),
-        ) {
-            let pb = rd.join(rel);
-            if pb.is_dir() {
-                out.push(pb);
-            }
-        }
-    }
-    Some(out)
+    let lib_file = toolkit_core::projects::library_json()?;
+    Some(
+        read_entries(&lib_file)
+            .into_iter()
+            .map(|entry| entry.path)
+            .filter(|path| path.is_dir())
+            .collect(),
+    )
 }

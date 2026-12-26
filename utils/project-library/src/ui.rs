@@ -770,7 +770,7 @@ impl LibraryApp {
                 let branch = self.branch_cache.get(&entry.id).cloned().flatten();
 
                 // Header card
-                card_frame().show(ui, |ui| {
+                card_frame(12).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
@@ -1021,7 +1021,7 @@ impl LibraryApp {
                 ui.add_space(10.0);
 
                 // Embedded Console Output Card
-                card_frame().show(ui, |ui| {
+                card_frame(12).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.set_height(ui.available_height());
 
@@ -1257,7 +1257,7 @@ impl LibraryApp {
                         let mut remove_idx = None;
                         let profile_count = modal.profiles.len();
                         for (i, p) in modal.profiles.iter_mut().enumerate() {
-                            card_frame().show(ui, |ui| {
+                            card_frame(12).show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.radio_value(&mut modal.default_profile, i, "Default");
                                     ui.text_edit_singleline(&mut p.name);

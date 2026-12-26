@@ -1998,7 +1998,7 @@ impl BotPanelState {
         let is_local = bot.target == BotTarget::LocalWindows;
         let local_running = is_local && self.local_mgr.is_running(&bot.id);
 
-        card_frame().show(ui, |ui| {
+        card_frame(10).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("BOT LIFECYCLE").size(10.5).strong().color(TEXT_MUTED));
             ui.horizontal_wrapped(|ui| {
@@ -2127,7 +2127,7 @@ impl BotPanelState {
         let busy = self.action_busy;
         let is_local = bot.target == BotTarget::LocalWindows;
 
-        card_frame().show(ui, |ui| {
+        card_frame(10).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("REPOSITORY").size(10.5).strong().color(TEXT_MUTED));
             ui.horizontal_wrapped(|ui| {
@@ -2239,7 +2239,7 @@ impl BotPanelState {
         let disabled = self.exp_busy || self.action_busy;
         let target = bot.target;
 
-        card_frame().show(ui, |ui| {
+        card_frame(10).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_height(ui.available_height());
 
@@ -2642,7 +2642,7 @@ impl BotPanelState {
 
         ui.add_space(4.0);
 
-        card_frame().show(ui, |ui| {
+        card_frame(10).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_height(ui.available_height());
 

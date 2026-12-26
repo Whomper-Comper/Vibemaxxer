@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 
+pub use toolkit_core::text::strip_ansi;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RollOptions {
     pub budget: usize,
@@ -55,44 +57,6 @@ pub fn clean_log_text(raw: &str) -> Vec<String> {
         let clean = strip_ansi(after_cr).trim_end().to_string();
         if !clean.trim().is_empty() {
             out.push(clean);
-        }
-    }
-    out
-}
-
-pub fn strip_ansi(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\x1b' {
-            match chars.peek().copied() {
-                Some('[') => {
-                    chars.next();
-                    for ch in chars.by_ref() {
-                        if ('@'..='~').contains(&ch) {
-                            break;
-                        }
-                    }
-                }
-                Some(']') => {
-                    chars.next();
-                    while let Some(ch) = chars.next() {
-                        if ch == '\x07' {
-                            break;
-                        }
-                        if ch == '\x1b' && chars.peek() == Some(&'\\') {
-                            chars.next();
-                            break;
-                        }
-                    }
-                }
-                Some(_) => {
-                    chars.next();
-                }
-                None => {}
-            }
-        } else if c != '\x00' && c != '\r' {
-            out.push(c);
         }
     }
     out

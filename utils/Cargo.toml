@@ -4,13 +4,14 @@
 resolver = "3"
 members = [
     "czkawka-lite",
+    "gui-theme",
     "local-bot-control-panel",
     "magnetar",
     "pharos",
     "project-library",
-    "projects-dir",
     "radiant",
     "tesla",
+    "toolkit-core",
 ]
 
 # Debug symbols were half of the build folder. Crash reports still show file and line.

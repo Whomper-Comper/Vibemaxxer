@@ -1,6 +1,7 @@
 use serde_json::Value;
-use std::fs;
 use std::path::{Path, PathBuf};
+use toolkit_core::library::read_entries;
+use toolkit_core::paths::norm_key;
 
 #[derive(Debug, Clone)]
 pub struct LibraryProjectHint {
@@ -10,82 +11,31 @@ pub struct LibraryProjectHint {
 }
 
 pub fn default_library_json() -> Option<PathBuf> {
-    projects_dir::library_json()
+    toolkit_core::projects::library_json()
 }
 
 pub fn load_library_hints(library_path: Option<&Path>) -> Vec<LibraryProjectHint> {
     let Some(path) = library_path else {
         return Vec::new();
     };
-    let Ok(raw) = fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
-        return Vec::new();
-    };
-
-    let root_dir = val
-        .get("settings")
-        .and_then(|s| s.get("root_dir"))
-        .and_then(|v| v.as_str())
-        .map(PathBuf::from)
-        .or_else(|| path.parent().map(|p| p.to_path_buf()));
-
-    // Support both canonical `entries` (project-library schema) and legacy `projects`.
-    let items = val
-        .get("entries")
-        .or_else(|| val.get("projects"))
-        .and_then(|v| v.as_array());
-    let Some(projects) = items else {
-        return Vec::new();
-    };
-
-    let mut out = Vec::new();
-    for p in projects {
-        let name = p
-            .get("name")
-            .or_else(|| p.get("id"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        if name.is_empty() {
-            continue;
-        }
-        let path_norm = if let Some(abs) = p.get("path").and_then(|v| v.as_str()) {
-            abs.replace('\\', "/")
-                .trim_end_matches('/')
-                .to_ascii_lowercase()
-        } else if let (Some(rd), Some(rel)) = (
-            root_dir.as_deref(),
-            p.get("relative_path").and_then(|v| v.as_str()),
-        ) {
-            rd.join(rel)
-                .to_string_lossy()
-                .replace('\\', "/")
-                .trim_end_matches('/')
-                .to_ascii_lowercase()
-        } else {
-            String::new()
-        };
-
-        let mut ports = Vec::new();
-        collect_ports_from_obj(p, &mut ports);
-        if let Some(profiles) = p.get("profiles").and_then(|v| v.as_array()) {
-            for prof in profiles {
-                collect_ports_from_obj(prof, &mut ports);
+    read_entries(path)
+        .into_iter()
+        .filter(|entry| !entry.name.is_empty())
+        .map(|entry| {
+            let mut ports = Vec::new();
+            collect_ports_from_obj(&entry.raw, &mut ports);
+            for profile in entry.raw["profiles"].as_array().into_iter().flatten() {
+                collect_ports_from_obj(profile, &mut ports);
             }
-        }
-        ports.sort_unstable();
-        ports.dedup();
-
-        out.push(LibraryProjectHint {
-            name,
-            path_norm,
-            ports,
-        });
-    }
-    out
+            ports.sort_unstable();
+            ports.dedup();
+            LibraryProjectHint {
+                name: entry.name,
+                path_norm: norm_key(&entry.path),
+                ports,
+            }
+        })
+        .collect()
 }
 
 fn collect_ports_from_obj(obj: &Value, ports: &mut Vec<u16>) {

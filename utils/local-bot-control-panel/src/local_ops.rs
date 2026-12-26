@@ -14,14 +14,14 @@ use std::sync::{
 };
 use std::thread;
 use std::time::Instant;
+use toolkit_core::process::hide_window;
+use toolkit_core::text::strip_ansi;
 
 #[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[cfg(windows)]
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
@@ -239,8 +239,7 @@ impl LocalBotManager {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        #[cfg(windows)]
-        cmd.creation_flags(CREATE_NO_WINDOW);
+        hide_window(&mut cmd);
 
         let mut child = cmd
             .spawn()
@@ -1006,8 +1005,7 @@ pub fn run_streamed_cmd(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    hide_window(&mut cmd);
 
     let mut child = match cmd.spawn() {
         Ok(c) => c,
@@ -1093,24 +1091,6 @@ pub fn mask_secrets(text: &str, masks: &[String]) -> String {
         }
     }
     s
-}
-
-pub fn strip_ansi(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\x1b' && chars.peek() == Some(&'[') {
-            chars.next();
-            for nc in chars.by_ref() {
-                if nc.is_ascii_alphabetic() {
-                    break;
-                }
-            }
-        } else if c != '\r' {
-            out.push(c);
-        }
-    }
-    out
 }
 
 pub fn classify_line(text: &str, is_stderr: bool) -> LogLevel {

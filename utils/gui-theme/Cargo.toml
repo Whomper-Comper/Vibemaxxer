@@ -1,0 +1,8 @@
+[package]
+name = "gui-theme"
+version = "0.1.0"
+edition = "2024"
+description = "The pure-black egui theme shared by the Vibemaxxer desktop apps"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false }

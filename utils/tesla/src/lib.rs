@@ -7,4 +7,3 @@ pub mod report;
 pub mod resources;
 pub mod runner;
 pub mod safety;
-pub mod win_job;

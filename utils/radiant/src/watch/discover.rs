@@ -1,4 +1,5 @@
-use crate::common::{is_reparse_or_symlink, load_library_paths, norm_key, strip_verbatim};
+use toolkit_core::library::read_entries;
+use toolkit_core::paths::{is_reparse_or_symlink, norm_key, strip_verbatim};
 use crate::watch::model::WatchOptions;
 use std::collections::BTreeMap;
 use std::fs;
@@ -12,11 +13,11 @@ pub fn default_vibecode_qol() -> Option<PathBuf> {
 }
 
 pub fn default_library_json() -> Option<PathBuf> {
-    projects_dir::library_json()
+    toolkit_core::projects::library_json()
 }
 
 pub fn default_projects_root() -> Option<PathBuf> {
-    Some(projects_dir::projects_dir()).filter(|p| p.is_dir())
+    Some(toolkit_core::projects::projects_dir()).filter(|p| p.is_dir())
 }
 
 pub fn discover_repos(opts: &WatchOptions) -> Vec<PathBuf> {
@@ -28,16 +29,16 @@ pub fn discover_repos(opts: &WatchOptions) -> Vec<PathBuf> {
         }
         let lib_path = opts.library_json.clone().or_else(default_library_json);
         if let Some(lp) = lib_path {
-            for p in load_library_paths(&lp) {
-                insert_if_git(&p, &mut by_key);
+            for entry in read_entries(&lp) {
+                insert_if_git(&entry.path, &mut by_key);
             }
         }
         if let Some(root) = default_projects_root() {
             scan_for_git_repos(&root, 0, 2, &mut by_key);
         }
     } else if let Some(ref lp) = opts.library_json {
-        for p in load_library_paths(lp) {
-            insert_if_git(&p, &mut by_key);
+        for entry in read_entries(lp) {
+            insert_if_git(&entry.path, &mut by_key);
         }
     }
 

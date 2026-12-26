@@ -1,3 +1,5 @@
+//! Windows Job Objects: closing the job ends every process started in it.
+
 use anyhow::Result;
 
 #[cfg(windows)]
@@ -14,7 +16,7 @@ mod imp {
     };
 
     /// RAII wrapper around a Windows Job Object configured with
-    /// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` so timed-out checks never leak child processes.
+    /// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` so a process tree never outlives its owner.
     #[derive(Debug)]
     pub struct JobHandle {
         handle: HANDLE,

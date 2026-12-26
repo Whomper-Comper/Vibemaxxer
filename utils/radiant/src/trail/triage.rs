@@ -1,4 +1,4 @@
-use crate::common::format_bytes;
+use toolkit_core::paths::format_bytes;
 use crate::trail::model::{TriageEntry, UntrackedTriage};
 use std::fs;
 use std::path::Path;

@@ -7,12 +7,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use toolkit_core::process::{hide_window, run_git};
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub use toolkit_core::paths::strip_verbatim as strip_verbatim_prefix;
 
 const DEFAULT_IGNORED_DIRS: &[&str] = &[
     ".git",
@@ -1191,8 +1188,7 @@ fn probe_cmd(program: &str, args: &[&str]) -> bool {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    hide_window(&mut cmd);
     cmd.status().map(|s| s.success()).unwrap_or(false)
 }
 
@@ -1244,28 +1240,12 @@ fn collect_dirs(
     }
 }
 
-fn git_stdout(root: &Path, args: &[&str]) -> Option<String> {
-    let mut cmd = Command::new("git");
-    cmd.args(["-c", "core.quotepath=false"])
-        .args(args)
-        .current_dir(root)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    let out = cmd.output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).to_string())
-}
-
 fn detect_changed_paths(root: &Path) -> Option<Vec<String>> {
     // Porcelain paths are relative to the repository root, which may be above `root`.
-    let prefix = git_stdout(root, &["rev-parse", "--show-prefix"])?
+    let prefix = run_git(root, &["rev-parse", "--show-prefix"])?
         .trim()
         .to_string();
-    let raw = git_stdout(root, &["status", "--porcelain", "--untracked-files=all"])?;
+    let raw = run_git(root, &["status", "--porcelain", "--untracked-files=all"])?;
     let mut paths = Vec::new();
     for line in raw.lines() {
         if line.len() < 4 {
@@ -1354,21 +1334,6 @@ pub fn rel_display(root: &Path, path: &Path) -> String {
         Ok(rel) => rel.to_string_lossy().replace('\\', "/"),
         Err(_) => path.to_string_lossy().replace('\\', "/"),
     }
-}
-
-pub fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
-    #[cfg(windows)]
-    {
-        if let Some(s) = path.to_str() {
-            if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
-                return PathBuf::from(format!(r"\\{rest}"));
-            }
-            if let Some(rest) = s.strip_prefix(r"\\?\") {
-                return PathBuf::from(rest);
-            }
-        }
-    }
-    path
 }
 
 fn slug(raw: &str) -> String {
