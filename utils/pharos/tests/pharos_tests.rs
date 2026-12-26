@@ -26,7 +26,10 @@ fn env_diff_never_leaks_secret_values() {
 
     let report = audit_env_files(root).unwrap();
     let serialized = serde_json::to_string(&report).unwrap();
-    assert!(!serialized.contains(canary), "Pharos must NEVER emit secret values");
+    assert!(
+        !serialized.contains(canary),
+        "Pharos must NEVER emit secret values"
+    );
     assert!(!serialized.contains("extra_secret"));
     assert!(!serialized.contains("dup_secret"));
 
@@ -49,7 +52,7 @@ fn put(root: &Path, rel: &str, body: &str) {
 fn synced_home() -> (TempDir, PathBuf, PathBuf) {
     let tmp = TempDir::new().unwrap();
     let (repo, home) = (tmp.path().join("repo"), tmp.path().join("home"));
-    let copies: [(&str, &[&str]); 9] = [
+    let copies: [(&str, &[&str]); 10] = [
         (
             "Agent-Instructions/rules/AGENTS.md",
             &[".gemini/AGENTS.md", ".claude/vibemaxxer/AGENTS.md"],
@@ -81,6 +84,13 @@ fn synced_home() -> (TempDir, PathBuf, PathBuf) {
             &[
                 ".vibemaxxer/scripts/finish-push.mjs",
                 ".gemini/config/scripts/finish-push.mjs",
+            ],
+        ),
+        (
+            "Agent-Instructions/scripts/finish-push/util.mjs",
+            &[
+                ".vibemaxxer/scripts/finish-push/util.mjs",
+                ".gemini/config/scripts/finish-push/util.mjs",
             ],
         ),
         (
@@ -144,11 +154,19 @@ fn sync_status_covers_shared_files_and_each_agent() {
     // Drift in one agent is reported there and nowhere else.
     put(&home, ".gemini/AGENTS.md", "stale");
     fs::remove_file(home.join(".vibemaxxer/scripts/finish-push.mjs")).unwrap();
+    put(&home, ".vibemaxxer/scripts/finish-push/old.mjs", "leftover");
     put(&home, ".claude/skills/demo/old.md", "leftover");
     put(&home, ".claude/settings.json", "{}");
     let drift = check(Some(AgentArg::All));
     assert!(!drift.in_sync);
-    assert_eq!(drift.scopes[0].missing_in_target, ["scripts/finish-push.mjs"]);
+    assert_eq!(
+        drift.scopes[0].missing_in_target,
+        ["scripts/finish-push.mjs"]
+    );
+    assert_eq!(
+        drift.scopes[0].extra_in_managed,
+        ["scripts/finish-push/old.mjs"]
+    );
     assert_eq!(drift.scopes[1].modified, ["AGENTS.md"]);
     assert_eq!(drift.scopes[2].modified, ["settings.json"]);
     assert_eq!(drift.scopes[2].extra_in_managed, ["skills/demo/old.md"]);
@@ -168,8 +186,16 @@ fn claude_token_audit_follows_imports_once_and_counts_descriptions() {
     // Imports its rules, and itself, which must not loop.
     put(&ws, "CLAUDE.md", "@AGENTS.md\n@CLAUDE.md\n@missing.md\n");
     put(&ws, "AGENTS.md", &"w".repeat(500));
-    put(&claude, "skills/demo/SKILL.md", "---\nname: demo\n---\nlong body");
-    put(&claude, "commands/vm-tidy.md", "---\ndescription: x\n---\nlong body");
+    put(
+        &claude,
+        "skills/demo/SKILL.md",
+        "---\nname: demo\n---\nlong body",
+    );
+    put(
+        &claude,
+        "commands/vm-tidy.md",
+        "---\ndescription: x\n---\nlong body",
+    );
 
     let report = run_claude_token_audit(&ws, &claude, 3);
     assert_eq!((report.skills, report.commands), (1, 1));
@@ -205,7 +231,10 @@ fn doctor_checks_mcp_paths_and_broken_venv() {
 
     let checks = check_mcp_config("antigravity", &mcp_cfg);
     let json = serde_json::to_string(&checks).unwrap();
-    assert!(!json.contains("TOP_SECRET"), "MCP env secrets must never appear");
+    assert!(
+        !json.contains("TOP_SECRET"),
+        "MCP env secrets must never appear"
+    );
     assert!(checks.iter().find(|c| c.server == "good").unwrap().ok);
     assert!(!checks.iter().find(|c| c.server == "broken").unwrap().ok);
 
@@ -228,7 +257,11 @@ fn doctor_checks_mcp_paths_and_broken_venv() {
     let names: Vec<&str> = checks.iter().map(|c| c.server.as_str()).collect();
     assert_eq!(names, ["user", "project"]);
     assert!(checks.iter().all(|c| !c.ok && c.agent == "claude"));
-    assert!(!serde_json::to_string(&checks).unwrap().contains("TOP_SECRET"));
+    assert!(
+        !serde_json::to_string(&checks)
+            .unwrap()
+            .contains("TOP_SECRET")
+    );
 
     let broken_venv = tmp.path().join(".venv");
     fs::create_dir_all(&broken_venv).unwrap();
@@ -275,7 +308,11 @@ fn token_audit_separates_lazy_mcp_stubs_from_cached_schemas_and_checks_caps() {
     .unwrap();
 
     fs::write(gem.join("antigravity/brain/conv-1/plan.md"), "# Plan\n").unwrap();
-    fs::write(gem.join("antigravity/brain/conv-1/transcript.jsonl"), "{}\n").unwrap();
+    fs::write(
+        gem.join("antigravity/brain/conv-1/transcript.jsonl"),
+        "{}\n",
+    )
+    .unwrap();
     fs::write(
         gem.join("antigravity/brain/conv-1/.tempmediaStorage/img.png"),
         vec![7u8; 4096],

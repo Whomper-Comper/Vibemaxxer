@@ -170,17 +170,28 @@ function newPlan(scope, root, backupRoot) {
   return plan;
 }
 
+/** Copies a folder. Files that no longer exist in the source would otherwise linger in the copy. */
+function mirror(plan, source, ...dest) {
+  const files = listFiles(source);
+  for (const rel of files) plan.copy(path.join(source, rel), ...dest, rel);
+  for (const rel of listFiles(path.join(plan.root, ...dest))) {
+    if (!files.includes(rel)) plan.drop(...dest, rel);
+  }
+}
+
 function addSkills(plan, paths, ...destDir) {
   const source = path.join(paths.instructions, "skills");
   for (const skill of fs.readdirSync(source, { withFileTypes: true }).filter((e) => e.isDirectory())) {
-    const files = listFiles(path.join(source, skill.name));
-    for (const rel of files) plan.copy(path.join(source, skill.name, rel), ...destDir, skill.name, rel);
-    // Files that no longer exist in the source would otherwise linger in the installed skill.
-    for (const rel of listFiles(path.join(plan.root, ...destDir, skill.name))) {
-      if (!files.includes(rel)) plan.drop(...destDir, skill.name, rel);
-    }
+    mirror(plan, path.join(source, skill.name), ...destDir, skill.name);
   }
   for (const name of RETIRED_SKILLS) plan.drop(...destDir, name);
+}
+
+/** The script plus the folder with its modules. */
+function addFinishPush(plan, paths, ...destDir) {
+  const source = path.join(paths.instructions, "scripts");
+  plan.copy(path.join(source, "finish-push.mjs"), ...destDir, "finish-push.mjs");
+  mirror(plan, path.join(source, "finish-push"), ...destDir, "finish-push");
 }
 
 function planShared(paths) {
@@ -188,9 +199,8 @@ function planShared(paths) {
   const hooks = path.join(paths.instructions, "hooks");
   for (const h of HOOK_FILES) plan.copy(path.join(hooks, h), "hooks", h);
   plan.copy(path.join(paths.claudeSource, "hooks", CLAUDE_ADAPTER), "hooks", CLAUDE_ADAPTER);
-  for (const s of ["finish-push.mjs", "vibemaxxer.mjs"]) {
-    plan.copy(path.join(paths.instructions, "scripts", s), "scripts", s);
-  }
+  addFinishPush(plan, paths, "scripts");
+  plan.copy(path.join(paths.instructions, "scripts", "vibemaxxer.mjs"), "scripts", "vibemaxxer.mjs");
   for (const f of actionFiles(paths)) plan.copy(path.join(paths.actions, f), "actions", f);
   // Lets the installed `vibemaxxer` command find this repository.
   plan.write(JSON.stringify({ repo: path.dirname(paths.instructions) }, null, 2) + "\n", "source.json");
@@ -206,7 +216,7 @@ function planAntigravity(paths) {
   addSkills(plan, paths, "config", "skills");
   // Copies at the pre-~/.vibemaxxer locations, for saved prompts and sessions that use them.
   for (const h of HOOK_FILES) plan.copy(path.join(src, "hooks", h), "config", "hooks", h);
-  plan.copy(path.join(src, "scripts", "finish-push.mjs"), "config", "scripts", "finish-push.mjs");
+  addFinishPush(plan, paths, "config", "scripts");
   for (const f of actionFiles(paths)) plan.copy(path.join(paths.actions, f), "config", "actions", f);
   for (const f of RETIRED_ACTIONS) plan.drop("config", "actions", f);
   return plan;

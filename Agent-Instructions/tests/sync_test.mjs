@@ -43,7 +43,12 @@ try {
     assert.match(read(home, ".claude/settings.json"), /\.vibemaxxer\/hooks\/claude-hook-adapter\.mjs/);
     assert.ok(has(home, ".gemini/config/skills/project-library/SKILL.md"));
     assert.ok(has(home, ".claude/skills/project-library/SKILL.md"));
-    assert.ok(has(home, ".gemini/config/scripts/finish-push.mjs"), "old location keeps working");
+    // Both installed copies of finish-push find their modules.
+    for (const dir of [".vibemaxxer/scripts", ".gemini/config/scripts"]) {
+      const res = spawnSync("ant", [path.join(home, dir, "finish-push.mjs"), "--help"], { encoding: "utf8", windowsHide: true });
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /audit\|push\|clean/);
+    }
     assert.equal(read(home, ".gemini/AGENTS.md"), read(home, ".claude/vibemaxxer/AGENTS.md"));
 
     // 2. Second run changes nothing and makes no backup

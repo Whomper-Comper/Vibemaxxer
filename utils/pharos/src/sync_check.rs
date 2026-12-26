@@ -104,24 +104,39 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn skills(&mut self, source: &Path, prefix: &str) -> Result<()> {
-        let skills = source.join("skills");
-        for name in sorted_names(&skills, Path::is_dir) {
-            let files = collect_rel_files(&skills.join(&name));
-            for rel in &files {
-                let src = skills.join(&name).join(rel);
-                self.same(&src, format!("{prefix}/{name}/{rel}"))?;
-            }
-            let dest = self.target.join(prefix).join(&name);
-            for rel in collect_rel_files(&dest) {
-                if !files.contains(&rel) {
-                    self.scope
-                        .extra_in_managed
-                        .push(format!("{prefix}/{name}/{rel}"));
-                }
+    /// The installed folder must hold exactly the files in `src`.
+    fn folder(&mut self, src: &Path, prefix: &str) -> Result<()> {
+        let files = collect_rel_files(src);
+        for rel in &files {
+            self.same(&src.join(rel), format!("{prefix}/{rel}"))?;
+        }
+        for rel in collect_rel_files(&self.target.join(prefix)) {
+            if !files.contains(&rel) {
+                self.scope.extra_in_managed.push(format!("{prefix}/{rel}"));
             }
         }
         Ok(())
+    }
+
+    fn skills(&mut self, source: &Path, prefix: &str) -> Result<()> {
+        let skills = source.join("skills");
+        for name in sorted_names(&skills, Path::is_dir) {
+            self.folder(&skills.join(&name), &format!("{prefix}/{name}"))?;
+        }
+        Ok(())
+    }
+
+    /// `finish-push.mjs` and the folder with its modules.
+    fn finish_push(&mut self, source: &Path, prefix: &str) -> Result<()> {
+        let scripts = source.join("scripts");
+        self.same(
+            &scripts.join("finish-push.mjs"),
+            format!("{prefix}/finish-push.mjs"),
+        )?;
+        self.folder(
+            &scripts.join("finish-push"),
+            &format!("{prefix}/finish-push"),
+        )
     }
 
     fn done(mut self) -> SyncScope {
@@ -141,12 +156,11 @@ fn check_shared(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> 
         &repo.join("claude").join("hooks").join(CLAUDE_ADAPTER),
         format!("hooks/{CLAUDE_ADAPTER}"),
     )?;
-    for script in ["finish-push.mjs", "vibemaxxer.mjs"] {
-        c.same(
-            &source.join("scripts").join(script),
-            format!("scripts/{script}"),
-        )?;
-    }
+    c.finish_push(source, "scripts")?;
+    c.same(
+        &source.join("scripts/vibemaxxer.mjs"),
+        "scripts/vibemaxxer.mjs".to_string(),
+    )?;
     for name in action_files(repo) {
         c.same(&repo.join("actions").join(&name), format!("actions/{name}"))?;
     }
@@ -168,10 +182,7 @@ fn check_antigravity(source: &Path, repo: &Path, target: &Path) -> Result<SyncSc
             format!("config/hooks/{hook}"),
         )?;
     }
-    c.same(
-        &source.join("scripts/finish-push.mjs"),
-        "config/scripts/finish-push.mjs".to_string(),
-    )?;
+    c.finish_push(source, "config/scripts")?;
     for name in action_files(repo) {
         c.same(
             &repo.join("actions").join(&name),
@@ -201,11 +212,13 @@ fn check_claude(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> 
     });
     c.matches("settings.json".to_string(), |bytes| {
         serde_json::from_slice::<Value>(bytes).is_ok_and(|settings| {
-            ["PreToolUse", "UserPromptSubmit", "Stop"].iter().all(|event| {
-                settings["hooks"][event]
-                    .to_string()
-                    .contains(".vibemaxxer/hooks/claude-hook-adapter.mjs")
-            })
+            ["PreToolUse", "UserPromptSubmit", "Stop"]
+                .iter()
+                .all(|event| {
+                    settings["hooks"][event]
+                        .to_string()
+                        .contains(".vibemaxxer/hooks/claude-hook-adapter.mjs")
+                })
         })
     });
     for name in action_files(repo) {
