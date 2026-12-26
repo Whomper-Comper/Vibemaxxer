@@ -8,23 +8,24 @@ Architectural blueprint and maintenance manual for AI agents modifying, debuggin
 
 ## 1. Component Architecture & Ownership Map
 
-Vibemaxxer is organized into **5 top-level areas** comprising **13 maintained components**:
+Vibemaxxer is organized into **5 top-level areas** comprising **14 components**, 13 of them maintained:
 
 | # | Component Path | Runtime / Stack | Binary / Entrypoint | Role |
 | :-: | :--- | :--- | :--- | :--- |
 | 1 | `Agent-Instructions/` | Markdown + ANT (`.mjs`) | `scripts/sync.mjs`, `scripts/vibemaxxer.mjs`, `scripts/finish-push.mjs`, `hooks/*.mjs` | Source of truth for every agent (16 rules, 11 skills [10 stable + 1 WIP], 2 hooks) and the one sync script |
 | 2 | `actions/` | Markdown playbooks | `actions/*.md` | 4 plan-first playbooks installed to `%USERPROFILE%\.vibemaxxer\actions\` |
 | 3 | `scripts/install-tools.mjs` | ANT (`.mjs`) | `scripts/install-tools.mjs` | Deploys built CLIs + `.cmd` shims into `%USERPROFILE%\.vibemaxxer\bin\`, manages User `PATH`, and cleans retired `.exe`s |
-| 4 | `Discord-Antigravity-MCP/` | Rust + ANT TypeScript | `discord-bot/` + `mcp/src/index.ts` | Remote Discord bot, SQLite state, GitHub watcher, embedded dark Web UI/Activity, stdio MCP server |
+| 4 | `Discord-Antigravity-MCP/` | Rust + ANT TypeScript | `discord-bot/` + `mcp/src/index.ts` | **Deprecated.** Discord bot and stdio MCP server; excluded from the default checks in `.tesla.toml` |
 | 5 | `utils/tesla/` | Rust 2024 CLI | `tesla` | **Tesla**: universal multi-stack test runner, static hygiene scanner, Rule 3 guard, Job Object timeouts & log compactor (`run`/`detect`/`hygiene`/`init`/`roll`/`log-stats`) |
 | 6 | `utils/radiant/` | Rust 2024 CLI (`rayon`) | `radiant` | **Radiant**: budget-capped repo mapper, Git diff summary, parallel multi-repo sentinel & Rule 8 handoff trail (`map`/`diff`/`watch`/`trail`) |
 | 7 | `utils/pharos/` | Rust 2024 CLI (`blake3`) | `pharos` | **Pharos**: 100% read-only `.env` key diff, sync check per agent, toolchain/MCP/`.venv` doctor & prompt token auditor (`env`/`sync-status`/`doctor`/`tokens`) |
-| 8 | `utils/magnetar/` | Rust 2024 CLI (`rayon`, Win32) | `magnetar` | **Magnetar**: parallel junction-safe surgical disk/cache/`~/.gemini` cleaner & native Win32 listening-port / safe process-tree killer (`audit`/`clean`/`ports`) |
+| 8 | `utils/magnetar/` | Rust 2024 CLI (`rayon`, Win32) | `magnetar` | **Magnetar**: parallel junction-safe surgical disk/cache/`~/.gemini` cleaner & native Win32 listening-port / safe process-tree killer, plus which programs hold a file or folder open (`audit`/`clean`/`ports`/`locks`) |
 | 9 | `utils/project-library/` | Rust 2024 (`egui`/`eframe`) | `project-library`, `project-sync` | Unified pure-black project launcher GUI (`LIBRARY \| BOT PANEL`) & `library.json` sync CLI |
 | 10 | `utils/czkawka-lite/` | Rust 2024 (`egui` + `blake3`) | `czkawka-lite`, `czkawka-lite-cli` | Cut-down MIT Czkawka duplicate/empty/`.bak` GUI + strictly read-only agent CLI |
 | 11 | `utils/local-bot-control-panel/` | Rust 2024 (`egui` lib + bin) | `local-bot-panel` + `local_bot_control_panel` lib | Dual-mode Windows Local + Oracle Cloud VM (SSH/PM2) Discord bot panel (also embedded in `project-library`) |
 | 12 | `claude/` | ANT (`.mjs`) + Markdown | `hooks/claude-hook-adapter.mjs`, `rules/CLAUDE-OVERLAY.md` | Claude Code side: translates hook payloads and lists the few differences. `scripts/sync-claude.mjs` is a shortcut for `sync.mjs --agent claude` |
-| 13 | `utils/projects-dir/` | Rust 2024 lib | — | The one lookup of the projects folder, used by every tool |
+| 13 | `utils/toolkit-core/` | Rust 2024 lib | — | Code shared by every tool: `projects` (folder lookup), `library` (reads `library.json`), `paths`, `process` (hidden commands, `run_git`), `job` (Job Objects), `locks`, `text` |
+| 14 | `utils/gui-theme/` | Rust 2024 lib | — | Colours and frames shared by the three GUIs; each app adds only its own accents |
 
 ### How Components Interlock
 
@@ -44,13 +45,14 @@ flowchart LR
 - `Agent-Instructions/scripts/sync.mjs [--agent antigravity|claude|all]` installs shared files (hooks, scripts, actions) to `%USERPROFILE%\.vibemaxxer\`, and rules and skills to each agent. It writes only files that differ, backs each one up, and removes the installed copies of renamed items (`RETIRED_SKILLS`, `RETIRED_ACTIONS`). `sync.ps1` and `claude/scripts/sync-claude.mjs` only forward to it.
 - Copies also stay at the older locations (`~/.gemini/config/{hooks,scripts,actions}`, `~/.claude/vibemaxxer/hooks`) for saved prompts and open sessions.
 - **Hooks**: `safety-guard.mjs` exports `decide()` and `long-work-ping.mjs` exports `handle()`. Antigravity runs them as scripts; `claude-hook-adapter.mjs` imports them, so each command starts one process. If the guard cannot load, the adapter answers "ask", never silence. `tests/guard_cases.mjs` holds both agents to the same decisions; add new cases there.
+- **Discord pings**: `long-work-ping.mjs` posts to the user's webhook. It reads its settings only from this repository's `.env` (found through `~/.vibemaxxer/source.json`), never from `process.env`, because ANT loads the `.env` of the folder it runs in. `vibemaxxer ping` uses the same code.
 - `pharos sync-status` mirrors the file list in `sync.mjs` (`src/sync_check.rs`); change both together. `pharos doctor` checks MCP paths in `~/.gemini/config/mcp_config.json` and `~/.claude.json` without reading `env` values; `pharos tokens` reports what each agent loads into every conversation.
-- `finish-push.mjs` runs a prebuilt `tesla` for `hygiene` and `--test` (`run --changed --json`): `utils/target/release`, then `~/.vibemaxxer/bin`, then `utils/target/debug`, then `PATH`.
+- `finish-push.mjs` is the entry point; its code is in `scripts/finish-push/*.mjs`, which `sync.mjs` installs as a whole folder. It runs a prebuilt `tesla` for `hygiene` and `--test` (`run --changed --json`): `utils/target/release`, then `~/.vibemaxxer/bin`, then `utils/target/debug`, then `PATH`.
 - `utils/radiant/` depends on `utils/magnetar/` directly as a path crate (`magnetar = { path = "../magnetar" }`) for zero-subprocess Win32 listening-port detection in `radiant trail`.
-- Every tool finds the projects folder through `utils/projects-dir`: `VIBEMAXXER_PROJECTS_DIR`, `ANTIGRAVITY_ROOT` (older name), `Downloads\Projects`, then the earlier default `Downloads\Antigravity`. Never hard-code the path. The tools read both the current `library.json` (`entries` + `settings.root_dir` + `relative_path`) and older `projects` (`path`) files.
+- Every tool finds the projects folder through `toolkit_core::projects`: `VIBEMAXXER_PROJECTS_DIR`, `ANTIGRAVITY_ROOT` (older name), `Downloads\Projects`, then the earlier default `Downloads\Antigravity`. Never hard-code the path. The tools read both the current `library.json` (`entries` + `settings.root_dir` + `relative_path`) and older `projects` (`path`) files.
 - `scripts/install-tools.mjs` copies already-built release CLIs from `utils/target/release` and writes the `finish-push` and `vibemaxxer` shims. For renamed tools (`RENAMED`) it removes the old `.exe` only once the new one is installed, and leaves a `.cmd` under the old name. It never runs `cargo build --release` unless `--build` is passed (guarded by `safety-guard.mjs`).
 - `utils/project-library/` embeds `utils/local-bot-control-panel/` behind the default `bot-panel` feature and MUST stay buildable decoupled via `cargo check --no-default-features`.
-- `utils/` is one Cargo workspace: one `Cargo.lock` and one `utils/target`, so shared dependencies compile once. `Discord-Antigravity-MCP/discord-bot` stays separate.
+- `utils/` is one Cargo workspace: one `Cargo.lock` and one `utils/target`, so shared dependencies compile once. Its `Cargo.toml` makes Clippy warnings errors for every crate and keeps debug builds small (line numbers only). `Discord-Antigravity-MCP/discord-bot` stays separate.
 - `tesla run --changed` tests the changed crates plus the crates that depend on them; a change to `utils/Cargo.toml` or `Cargo.lock` selects all of them. Root docs select nothing (hygiene still runs); other root files select everything. One cargo command runs at a time while light checks run beside it, and tests compile under their own limit (`build_timeout_secs`, default 900 s) before the normal one applies.
 - `tesla` finds every `*_test.mjs` under `Agent-Instructions/tests/` and runs each as its own check, so keep test files independent. `.tesla.toml` adds the `claude/` and `website/` suites.
 
@@ -77,8 +79,8 @@ Every change to Vibemaxxer must uphold these invariants (enforced automatically 
    - Canvas `#070708`, panels `#111114`, inputs `#15151a`, `1px` hairline borders `#1b1b20` / `#232329`, corners `0px`–`4px` max, strictly zero glow/shadows/blobs/glassmorphism.
 6. **Windows Safety Primitives**:
    - Skip symlinks and NTFS junctions (`FILE_ATTRIBUTE_REPARSE_POINT = 0x0400`) on all filesystem walks and deletions.
-   - Pass `CREATE_NO_WINDOW` (`0x0800_0000`) on child `Command` spawns on Windows.
-   - Use Windows Job Objects (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) for managed child process trees (`project-library`, `local-bot-control-panel`, `tesla`).
+   - Call `toolkit_core::process::hide_window` on child `Command` spawns, and use its `run_git` for Git.
+   - Use `toolkit_core::job` (Windows Job Objects) for managed child process trees (`project-library`, `local-bot-control-panel`, `tesla`).
 7. **Token-Efficient CLI Contract**:
    - Every agent-facing CLI MUST emit a single **compact** JSON object/array on `stdout` for `--json` (optional `--pretty` when human readability is helpful), keep passing outputs minimal, enforce line/width budgets on text outputs, and never leak secrets.
 
@@ -91,11 +93,11 @@ Before creating a brand-new crate under `utils/`, place new subcommands inside t
 - **Testing, linting, hygiene, log analysis** → `utils/tesla/`
 - **Repo mapping, Git diffs, multi-repo status, handoffs** → `utils/radiant/`
 - **Read-only `.env`, sync-drift, toolchains, MCP/`.venv` doctor, token audits** → `utils/pharos/`
-- **Mutating Windows housekeeping, disk cleanup, Win32 ports/processes** → `utils/magnetar/`
+- **Windows housekeeping: disk cleanup, ports, processes, file locks** → `utils/magnetar/`
 
-When adding a subcommand or (if genuinely distinct) a new `edition = "2024"` crate:
+Code that a second crate needs belongs in `utils/toolkit-core/`. When adding a subcommand or (if genuinely distinct) a new `edition = "2024"` crate:
 1. Reuse already-cached deps (`anyhow`, `clap`, `serde`, `serde_json`, `blake3`, `rayon`, `toml`, `windows-sys`, dev `tempfile`).
-2. Keep `[lib]` + `[[bin]]`, support compact `--json`, add `--dry-run` on any mutating path, skip NTFS junctions, and use `git -C <dir> -c core.quotepath=false`.
+2. Keep `[lib]` + `[[bin]]`, support compact `--json`, add `--dry-run` on any mutating path, and skip NTFS junctions (`toolkit_core::paths::is_reparse_or_symlink`).
 3. Add the crate to `utils/Cargo.toml`, and write isolated tests using `tempfile::TempDir` (never mutate host repo or user home).
 4. Update crate `README.md` + `AGENTS.md`, `docs/USING-VIBEMAXXER.md`, `docs/TOOLKIT-GUIDE.md`, root `README.md` / `AGENTS.md`, and `scripts/install-tools.mjs` (if a new binary was added).
 5. Verify with `cargo clippy --all-targets -- -D warnings`, `cargo test`, and `tesla hygiene . --json`.
@@ -115,10 +117,11 @@ When adding a subcommand or (if genuinely distinct) a new `edition = "2024"` cra
    ```
 
 ### C. Modifying GUI Crates or `Discord-Antigravity-MCP`
+- **Layout**: `src/ui.rs` holds the state and main loop, and `src/ui/*.rs` holds one file per panel or dialog.
 - **`project-library`**: Verify default build, `cargo check --no-default-features`, `cargo clippy --all-targets`, and `cargo test`.
 - **`local-bot-control-panel`**: Keep `src/lib.rs` cleanly embeddable by `project-library`.
 - **`czkawka-lite`**: Preserve MIT attribution, read-only guarantee on `czkawka-lite-cli`, and compact `--json` output.
-- **`Discord-Antigravity-MCP`**: Never edit live `access-policy.toml` or `discord-bot/.env` (edit `*.example.*` only); keep HTTP bridges bound to `127.0.0.1` and tokens SHA-256 hashed; verify `discord-bot` (`clippy` + `test`) and `ant .\Discord-Antigravity-MCP\mcp\test\mcp_test.mjs`.
+- **`Discord-Antigravity-MCP`** (deprecated; only when asked): Never edit live `access-policy.toml` or `discord-bot/.env` (edit `*.example.*` only); keep HTTP bridges bound to `127.0.0.1` and tokens SHA-256 hashed; verify `discord-bot` (`clippy` + `test`) and `ant .\Discord-Antigravity-MCP\mcp\test\mcp_test.mjs`.
 
 ---
 
@@ -126,6 +129,7 @@ When adding a subcommand or (if genuinely distinct) a new `edition = "2024"` cra
 
 | Runtime / Platform | Verified Pitfall | Required Pattern |
 | :--- | :--- | :--- |
+| **ANT** | After a long `spawnSync`, its clock is behind, so an `AbortSignal.timeout` made right after fires at once. | Wait one `setTimeout` before a timed `fetch`. |
 | **ANT before 18.x (Windows)** | `child_process.spawnSync(..., { cwd })` **ignores `options.cwd`** and runs in parent `process.cwd()`. | Always pass explicit directory args (`git -C <dir>`, `--repo <dir>`, `gh ... -R owner/repo`). |
 | **ANT (Windows)** | `fileURLToPath(import.meta.url)` returns `/C:/...`; `path.resolve` turns it into `C:\C:\...`, so entry-point checks silently fail. | Use `import.meta.filename` or `process.argv[1]`. |
 | **ANT 18.1 (Windows)** | `pathToFileURL` returns an unusable URL, and `import()` fails for some absolute paths. | Use relative specifiers for dynamic imports. |

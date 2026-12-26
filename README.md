@@ -1,6 +1,6 @@
 # Vibemaxxer
 
-A modular quality-of-life toolkit for AI-assisted development with **Antigravity**, **Claude Code**, **ANT (`antjs.org`)**, **Rust**, and **Discord**. Designed for fast workflows, low token overhead, hard safety guardrails, and zero-glow pure-black native tooling. Antigravity and Claude Code share the same rules, skills, hooks, playbooks, tools and projects folder.
+A modular quality-of-life toolkit for AI-assisted development with **Antigravity**, **Claude Code**, **ANT (`antjs.org`)** and **Rust**. Designed for fast workflows, low token overhead, hard safety guardrails, and zero-glow pure-black native tooling. Antigravity and Claude Code share the same rules, skills, hooks, playbooks, tools and projects folder.
 
 - **For AI agents using Vibemaxxer**: [docs/USING-VIBEMAXXER.md](./docs/USING-VIBEMAXXER.md)
 - **For AI agents & maintainers modifying Vibemaxxer**: [docs/TOOLKIT-GUIDE.md](./docs/TOOLKIT-GUIDE.md)
@@ -24,7 +24,7 @@ Vibemaxxer/
 │   ├── skills/                               # 11 progressive-disclosure skills (10 stable + 1 WIP, ~35–45 tokens idle each)
 │   ├── hooks/                                # Zero-token PreToolUse guard + long-work Stop pinger
 │   ├── tests/                                # Automated ANT tests (hooks, sync, finish_push, installer)
-│   └── scripts/                              # sync.mjs (all agents), vibemaxxer.mjs, finish-push.mjs
+│   └── scripts/                              # sync.mjs (all agents), vibemaxxer.mjs, finish-push.mjs + finish-push/
 ├── actions/                                  # 2. Copy-paste prompts & plan-first action playbooks
 │   ├── README.md                             # Action catalog, invocation guide & template
 │   ├── unify-project-library.md              # Project unification, .venv/MCP/path repair & prompts
@@ -34,7 +34,7 @@ Vibemaxxer/
 ├── claude/                                   # Claude Code adapter (hook adapter, overlay, tests)
 ├── scripts/
 │   └── install-tools.mjs                     # Installer — deploys CLI EXEs + command shims to User PATH
-├── Discord-Antigravity-MCP/                  # 3. Discord bot, GitHub feed, Web UI/Activity & MCP
+├── Discord-Antigravity-MCP/                  # 3. Discord bot & MCP server (deprecated)
 │   ├── discord-bot/                          # Rust bot (serenity + axum + rusqlite + rust-embed)
 │   ├── mcp/                                  # ANT TypeScript stdio MCP server + per-user installer
 │   ├── Start-Discord-Bot.cmd                 # One-click bot launcher
@@ -43,9 +43,10 @@ Vibemaxxer/
     ├── tesla/                                # Tesla — multi-stack test runner, hygiene & log compactor
     ├── radiant/                              # Radiant — repo map, Git diff, multi-repo watch & handoff trail
     ├── pharos/                               # Pharos — read-only .env diff, sync-status, doctor & token audit
-    ├── magnetar/                             # Magnetar — surgical disk/~/.gemini cleaner & Win32 port/process ops
+    ├── magnetar/                             # Magnetar — disk/~/.gemini cleaner, ports & file locks
     ├── project-library/                      # Project launcher GUI (LIBRARY | BOT PANEL) & project-sync CLI
-    ├── projects-dir/                         # Shared lookup of the projects folder
+    ├── toolkit-core/                         # Code shared by every tool (projects folder, paths, processes)
+    ├── gui-theme/                            # Look shared by the three desktop apps
     ├── czkawka-lite/                         # MIT Czkawka duplicate/empty/.bak GUI + read-only agent CLI
     └── local-bot-control-panel/              # Dual-mode Windows Local + Oracle SSH Discord bot panel
 └── website/                                  # 5. vx.numb.dev ANT docs site & CI deploy workflow
@@ -66,11 +67,11 @@ Vibemaxxer/
 
 Source of truth for every coding agent. Hooks, scripts and playbooks install once to `%USERPROFILE%\.vibemaxxer\`; rules and skills go to `%USERPROFILE%\.gemini\` (Antigravity) and `%USERPROFILE%\.claude\` (Claude Code). See [Agent-Instructions/README.md](./Agent-Instructions/README.md).
 
-- **16 Universal Rules (`rules/AGENTS.md`)**: Token-optimized (~9.6 KB, well under the 24 KB cap) covering short plain chat replies vs. detailed plans/docs/handoffs, Rule 2 GitHub push + `"work is finished"` ship flow, Rule 3 EXE build gate, ANT JS/TS default, Firefox default, Rule 8 handoffs + `Delete-Request`, Rule 14 session-scoped Discord MCP, Rule 15 pure-black zero-glow UI & clean product copy (no meta-leaks), and Rule 16 library sync.
+- **16 Universal Rules (`rules/AGENTS.md`)**: Token-optimized (~9.6 KB, well under the 24 KB cap) covering short plain chat replies vs. detailed plans/docs/handoffs, Rule 2 GitHub push + `"work is finished"` ship flow, Rule 3 EXE build gate, ANT JS/TS default, Firefox default, Rule 8 handoffs + `Delete-Request`, Rule 14 Discord pings, Rule 15 pure-black zero-glow UI & clean product copy (no meta-leaks), and Rule 16 library sync.
 - **11 Progressive-Disclosure Skills (`skills/`)**: `ant-js`, `project-library`, `bug-hunt`, `disk-cleanup`, `docs-sync`, `project-bootstrap`, `project-organizer`, `session-handoff`, `ssh-remote-ops` *(WIP)*, `universal-test`, `windows-exe-release`.
 - **Zero-Token Lifecycle Hooks (`hooks/`)**:
   - `safety-guard.mjs` (`PreToolUse`): hard-denies edits to `access-policy.toml` or `discord-bot/.env`, and forces confirmation (`force_ask`) on `git push`, `finish-push push`, `install-tools --build`, destructive Git ops, and EXE builders.
-  - `long-work-ping.mjs` (`PreInvocation` + `Stop`): pings Discord when a turn exceeds the threshold (default `120s`), failing silently if offline.
+  - `long-work-ping.mjs` (`PreInvocation` + `Stop`): sends a [Discord ping](#discord-pings) when a long turn ends.
 
 ### Install for your agents
 
@@ -95,22 +96,9 @@ Plan-first copy-paste playbooks installed to `%USERPROFILE%\.vibemaxxer\actions\
 
 ---
 
-## 3. Discord Bot, MCP Server & Activity UI (`Discord-Antigravity-MCP/`)
+## 3. Discord Bot & MCP Server (`Discord-Antigravity-MCP/`) — deprecated
 
-Remote-control Antigravity projects from Discord with immutable `access-policy.toml` isolation, delegated guest quotas, GitHub commit alerts, session-scoped MCP, and an embedded pure-black Web UI / Discord Activity. See [Discord-Antigravity-MCP/README.md](./Discord-Antigravity-MCP/README.md).
-
-```powershell
-cd Discord-Antigravity-MCP\discord-bot
-Copy-Item .env.example .env
-Copy-Item access-policy.example.toml access-policy.toml
-# Edit .env and access-policy.toml, then launch from parent folder:
-cd ..
-.\Start-Discord-Bot.cmd
-
-# Install ANT MCP server into ~/.gemini/config/mcp_config.json
-cd mcp
-ant .\install.mjs --profile default --token <YOUR_PROFILE_MCP_TOKEN>
-```
+Runs Antigravity projects from Discord. The code stays and still works, but it gets no new work and the default checks skip it. Setup and tests: [Discord-Antigravity-MCP/README.md](./Discord-Antigravity-MCP/README.md). To be told when an agent finishes, use [Discord pings](#discord-pings) instead.
 
 ---
 
@@ -121,7 +109,7 @@ ant .\install.mjs --profile default --token <YOUR_PROFILE_MCP_TOKEN>
 - **`utils/tesla/` — Tesla** ([README](./utils/tesla/README.md)): Universal multi-stack test runner, static hygiene scanner, and log compactor (`tesla run|detect|hygiene|init|roll|log-stats`). Auto-compacts failing test tails (ANSI strip, `[×N]` dedup, external stack-frame folding), kills hung trees via Windows Job Objects, and blocks Rule 3 EXE builders.
 - **`utils/radiant/` — Radiant** ([README](./utils/radiant/README.md)): Repo intelligence & handoff CLI (`radiant map|diff|watch|trail`). Budget-capped `.gitignore`-aware repo map & public symbols, compact Git diff summary, `rayon`-parallel multi-repo sentinel, and Rule 8 handoff generator with live ports (via `magnetar`) and Tier A/B triage.
 - **`utils/pharos/` — Pharos** ([README](./utils/pharos/README.md)): 100% read-only diagnostics CLI (`pharos env|sync-status|doctor|tokens`). Secret-safe `.env` key diff, sync check for each agent, toolchain/Git-email/MCP/`.venv` doctor, and prompt token auditor for Antigravity and Claude Code.
-- **`utils/magnetar/` — Magnetar** ([README](./utils/magnetar/README.md)): Windows ops CLI (`magnetar audit|clean|ports list|check|kill`). Parallel junction-safe surgical build/cache/`~/.gemini` cleaner (verifying surviving `target/release/*.exe`s) and native Win32 listening-port watcher & safe process-tree killer.
+- **`utils/magnetar/` — Magnetar** ([README](./utils/magnetar/README.md)): Windows ops CLI (`magnetar audit|clean|locks|ports list|check|kill`). Parallel junction-safe surgical build/cache/`~/.gemini` cleaner (verifying surviving `target/release/*.exe`s) and native Win32 listening-port watcher & safe process-tree killer. `magnetar locks <path>` names the programs that hold a file or folder open.
 
 ### Native Pure-Black Desktop GUIs & Companion CLIs (3 Crates)
 
@@ -159,6 +147,25 @@ ant .\website\scripts\build.ts
 ant .\website\scripts\dev.ts
 ant .\website\tests\website_test.mjs
 ```
+
+---
+
+## Discord Pings
+
+Get a Discord message when an agent finishes a task that took longer than two minutes. It works in Antigravity and Claude Code and needs no bot.
+
+1. In Discord, open **Server Settings → Integrations → Webhooks**, create a webhook and copy its URL.
+2. Turn on **Developer Mode** (Settings → Advanced), right-click your name and choose **Copy User ID**.
+3. Put both in `.env` in this folder (see [.env.example](./.env.example)):
+
+   ```ini
+   VIBEMAXXER_DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+   VIBEMAXXER_DISCORD_USER_ID=...
+   VIBEMAXXER_PING_AFTER_SECS=120
+   ```
+4. Test it with `vibemaxxer ping`.
+
+A ping names the agent, the project folder and the time taken, for example "Claude Code finished in **my-app** after 12 min". Prompts, code and paths are never sent. Only this `.env` is read, only `discord.com` webhook addresses are accepted, and only your ID can be mentioned. Without a webhook, nothing is sent. Treat the webhook URL as a password: anyone who has it can post to your channel.
 
 ---
 

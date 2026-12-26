@@ -1,6 +1,6 @@
 ---
 title: Vibemaxxer — Docs (vx.numb.dev)
-description: Quality-of-life monorepo for AI-assisted development with Antigravity, Claude Code, ANT JS/TS, Rust, and Discord.
+description: Quality-of-life monorepo for AI-assisted development with Antigravity, Claude Code, ANT JS/TS and Rust.
 layout: home
 category: Overview
 badge: "13 components · 4 Rust CLIs · Antigravity + Claude Code"
@@ -57,7 +57,7 @@ features:
     icon: sparkles
     color: "#f472b6"
   - title: Lifecycle Hooks
-    details: Zero-token PreToolUse safety guard and automatic long-work Discord Stop ping hook.
+    details: A safety guard on risky commands, and a Discord ping when a long task ends.
     link: /agent/hooks
     icon: lock
     color: "#fb923c"
@@ -67,7 +67,7 @@ features:
     icon: play
     color: "#2dd4bf"
   - title: Discord-Antigravity-MCP
-    details: Rust bot + SQLite + GitHub feed + Activity Web UI + ANT TypeScript stdio MCP server.
+    details: Deprecated. Discord bot, GitHub feed and MCP server; kept for reference.
     link: /discord-mcp/
     icon: discord
     color: "#818cf8"

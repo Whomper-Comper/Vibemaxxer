@@ -22,6 +22,6 @@ Source of truth: `Agent-Instructions/rules/AGENTS.md` (installed to `%USERPROFIL
 | **11. 2-Strike Fast-Fail** | After 2 consecutive failures, stop guessing and read actual error/source/docs |
 | **12. Windows, PS 5.1 & Firefox** | Use `;` + `$LASTEXITCODE`, check ports with `magnetar`, prefer Firefox |
 | **13. Dependency Hygiene** | Prefer runtime/stdlib APIs; keep lockfiles clean |
-| **14. Scoped Discord MCP** | Call `discord-antigravity` only in `[Discord Session Context]` chats; immutable policy |
+| **14. Discord Pings** | A hook pings you when long tasks end; the policy files stay off limits to agents |
 | **15. Pure-Black UI & Clean Copy** | `#070708`/`#111114`/`#15151a`, `1px` borders, `0px`–`4px` corners, zero glow, and natural product copy (no prompt/reference meta-leaks) |
 | **16. Library & Actions Sync** | Every agent shares one projects folder, `%USERPROFILE%\Downloads\Projects\<group>\`, kept in step with `project-sync` |

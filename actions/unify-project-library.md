@@ -93,12 +93,14 @@ Wait for explicit user approval before executing Phase 3.
 1. **Create Group Directories**:
    - Create `%USERPROFILE%\Downloads\Projects\<group>\` for each approved group.
 2. **Release Approved Process Locks & Perform Atomic Moves**:
+   - If a folder cannot be moved, `magnetar locks <path>` names the programs holding it.
    - Stop only the explicitly approved locked MCP/project processes immediately before moving their folder.
    - Move each approved project via `Move-Item` on the same NTFS volume (instant atomic directory rename, zero multi-GB copies), checking destination availability first.
 3. **Post-Move Repairs**:
    - **MCP Config**: Update moved server `command`, `args`, `cwd`, and root env paths in `%USERPROFILE%\.gemini\config\mcp_config.json` and `%USERPROFILE%\.claude.json` (preserving all secrets untouched) and validate JSON parsing.
    - **Python `.venv` Rebuilds**: Recreate broken `.venv`s in place using the project's matching Python interpreter and lockfile/requirements/editable install (`pip install -e .` or requirements file) so shims and `.pth` files point to the new path.
    - **Relative Script Paths**: Replace hardcoded old paths in approved `.ps1` / `.cmd` / helper scripts with `$PSScriptRoot`, `%~dp0`, or `import.meta.dirname`.
+   - **Instructions for Both Agents**: Where a project has `AGENTS.md` but no `CLAUDE.md`, add a `CLAUDE.md` containing only `@AGENTS.md` (`project-sync validate` lists them).
    - **Companion Markers**: Create empty `.libraryignore` files in non-runnable companion asset/notes subfolders.
    - **Empty Wrapper Cleanup**: Remove old parent wrapper folders **only** if `(Get-ChildItem -LiteralPath $dir -Force | Measure-Object).Count -eq 0`.
 4. **Sync & Seed `library.json`**:

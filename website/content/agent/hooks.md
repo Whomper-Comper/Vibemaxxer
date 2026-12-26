@@ -1,6 +1,6 @@
 ---
 title: Zero-Token Lifecycle Hooks
-subtitle: Hard safety enforcement and long-work Discord pings without burning prompt tokens.
+subtitle: A safety guard and Discord pings when long tasks end, without using prompt tokens.
 category: Agent Instructions
 icon: lock
 ---
@@ -14,8 +14,23 @@ Located in `Agent-Instructions/hooks/`, installed to `%USERPROFILE%\.vibemaxxer\
 
 ## `long-work-ping.mjs` (`PreInvocation` + `Stop`)
 
-- Records turn start time on `PreInvocation`.
-- On `Stop`, pings the local Discord bridge (`/api/v1/notify`) when elapsed time exceeds the configured threshold (default `120s`), failing silently if the bridge is offline.
+Sends you a Discord message when an agent finishes a task that took longer than two minutes, for example "Claude Code finished in **my-app** after 12 min". No bot is needed.
+
+1. Create a webhook in Discord: **Server Settings → Integrations → Webhooks**.
+2. Copy your user ID: turn on **Developer Mode**, then right-click your name.
+3. Add both to `.env` in the Vibemaxxer folder:
+
+```ini
+VIBEMAXXER_DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+VIBEMAXXER_DISCORD_USER_ID=...
+VIBEMAXXER_PING_AFTER_SECS=120
+```
+
+4. Run `vibemaxxer ping` to test it.
+
+::: info Private by design
+Prompts, code and paths are never sent. Only this `.env` is read, only `discord.com` webhook addresses are accepted, and only your ID can be mentioned. Without a webhook, nothing is sent.
+:::
 
 ## Claude Code
 

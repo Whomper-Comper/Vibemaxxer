@@ -16,6 +16,10 @@ Crate: `utils/magnetar/` (Rust 2024 + `rayon` + Win32).
 Magnetar skips all NTFS junctions (`0x0400`) and hard-protects `.git/`, `.env`, `access-policy.toml`, active conversation, `.md`, `.jsonl`, `conversations/`, `config/`, `AGENTS.md`, `mcp/`, and `bin/`.
 :::
 
+## Who Has This Open?
+
+- ⚡ `magnetar locks <path> [--json]` — names the programs holding a file or folder open, including anything inside it. Useful when Windows says a folder cannot be moved or deleted. Exit `0` if nothing holds it, `1` if something does. It closes nothing.
+
 ## Win32 Port & Process Ops
 
 - ⚡ `magnetar ports list [--port N] [--project <substr>] [--json]` — native Win32 TCP v4/v6 listener table matched to `library.json` (~10ms, zero PowerShell overhead).

@@ -34,6 +34,7 @@ Agent-Instructions/
 │   └── installer_test.mjs           # ANT test suite for ../scripts/install-tools.mjs
 └── scripts/
     ├── finish-push.mjs              # Global GitHub finish-push + cleanup script
+    ├── finish-push/                 # Its modules, installed next to it
     ├── sync.mjs                     # Installs everything for every agent
     ├── vibemaxxer.mjs               # `vibemaxxer status` and `vibemaxxer sync`
     └── sync.ps1                     # Forwards to sync.mjs
@@ -62,7 +63,7 @@ Verify zero drift and per-turn token budget with `pharos sync-status --json` and
 - **Lean per-turn token footprint**: Global `rules/AGENTS.md` is kept under 10 KB and each user skill idle header is `< 200` B, loading bulky checklists and playbooks only on demand.
 - **Hard safety gates (Rules 2, 3, 14 + `safety-guard.mjs`)**: Hard-denies agent edits to `access-policy.toml` or `discord-bot/.env`, and forces confirmation (`force_ask`) on `git push`, `finish-push push`, `install-tools --build`, destructive Git ops, and EXE builders.
 - **Fast GitHub push & cleanup (`scripts/finish-push.mjs`)**: Runs secret/policy blocklist, personal-email guard (`--strict-email`), prebuilt `tesla` hygiene & optional `--test`, commits via stdin (PS 5.1 safe), pushes without `--force`, supports `--pr`, and audits surgical builds (preserving `target/release/*.exe`), untracked logs, and verified-pushed worktrees.
-- **Long-work Discord pings (`long-work-ping.mjs`)**: Notifies the local Discord bridge on `Stop` when elapsed turn time exceeds the threshold (default `120s`), failing silently if offline.
+- **Long-work Discord pings (`long-work-ping.mjs`)**: Posts to your Discord webhook on `Stop` when a turn took longer than `VIBEMAXXER_PING_AFTER_SECS` (default `120`). Settings: [Discord pings](../README.md#discord-pings); nothing is sent without them.
 - **Windows + ANT + Firefox + Pure-Black UI defaults (Rules 7, 12, 15, 16)**: `%USERPROFILE%\.ant\bin` on `PATH`, PowerShell 5.1 habits, Firefox default browser, square zero-glow black UI, and unified project library sync.
 
 ## Optional Token-Saving Tip for MCPs

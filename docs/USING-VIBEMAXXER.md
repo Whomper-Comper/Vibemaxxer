@@ -13,6 +13,7 @@ Prefer installed binaries on `PATH` (`%USERPROFILE%\.vibemaxxer\bin\`). Always p
 | Goal | Command | Mutates Disk/Git? |
 | :--- | :--- | :---: |
 | Check the whole setup: tools, agents, project library, repos | `vibemaxxer status` | No |
+| Send the user a Discord message (only when asked) | `vibemaxxer ping "<message>"` | Sends |
 | Install or update rules, skills, hooks & playbooks for every agent | `vibemaxxer sync` (`--dry-run` first) | Yes |
 | Cold-start repo map (tree, stacks, docs, symbols, git) | `radiant map . --budget 120` | No |
 | Inspect staged, unstaged, untracked & unpushed Git state | `radiant diff . --json` | No |
@@ -29,6 +30,7 @@ Prefer installed binaries on `PATH` (`%USERPROFILE%\.vibemaxxer\bin\`). Always p
 | See what each agent loads into every conversation, and its cost | `pharos tokens .` | No |
 | Audit surgical builds, logs, dev caches & `~/.gemini` bloat | `magnetar audit --scope all --json` | No |
 | Execute approved surgical cleanup (preserves `target/release/*.exe`) | `magnetar clean --tier1 --dry-run --json` | Yes *(gated)* |
+| Find which program holds a file or folder open | `magnetar locks <path> --json` | No |
 | List active Win32 TCP listeners matched to `library.json` | `magnetar ports list --json` | No |
 | Check whether port(s) are free before launching a dev server | `magnetar ports check 3000 5173 --json` | No |
 | Safely kill a stuck process tree by port or PID (system PIDs blocked) | `magnetar ports kill --port 3000 --dry-run --json` | Yes *(gated)* |
@@ -75,6 +77,7 @@ cargo run --quiet --manifest-path "$env:USERPROFILE\Downloads\Vibecode-QOL\utils
 ### D. **Magnetar** (`magnetar`) — Windows Disk Cleanup & Win32 Port/Process Ops
 - `magnetar audit [--scope repo|gemini|caches|all] [--repo <dir>] [--library <dir>] [--gemini-root <dir>] [--active-conv <id>] [--json]` — Parallel, NTFS-junction-safe read-only audit of Tier 1 (surgical Rust `target/debug` + release intermediates, framework caches, untracked logs, pip/uv/npm/CrashDumps) and Tier 2 (`~/.gemini` old chat media/scratch/backups, Cargo cache, GPU shader caches).
 - `magnetar clean [--scope ...] [--tier1] [--builds] [--logs] [--caches] [--gemini-media] [--gemini-scratch] [--gemini-backups] [--cargo-cache] [--shader-cache] [--dry-run|-n] [--json]` — Refuses to delete unless explicit category flags are passed; always verifies every `target/release/*.exe` and `*.dll` survives with size `> 0`; hard-protects `.git/`, `.env`, `access-policy.toml`, active conversation, `.md`, `.jsonl`, `conversations/`, `config/`, `AGENTS.md`, `mcp/`, and `bin/`.
+- `magnetar locks <path> [--json]` — Programs holding a file or folder open, including anything inside it. Exit `0` = none, `1` = held. Closes nothing.
 - `magnetar ports list [--port N] [--project <substr>] [--library <json>] [--json]` — Native Win32 TCP v4/v6 listener table matched to `library.json` projects (~10ms, zero PowerShell overhead).
 - `magnetar ports check <port...> [--library <json>] [--json]` — Exit `0` if all ports are free, `1` if any port is busy.
 - `magnetar ports kill (--port N | --pid P) [--no-tree] [--dry-run|-n] [--json]` — Terminates descendant tree leaves-first; hard-blocks system PIDs (`0`, `4`, `svchost.exe`, `explorer.exe`, `lsass.exe`, etc.) and its own PID.
@@ -84,7 +87,7 @@ cargo run --quiet --manifest-path "$env:USERPROFILE\Downloads\Vibecode-QOL\utils
   - `finish-push audit --json` (read-only status + hygiene + build/log/worktree cleanup sizes)
   - `finish-push push --title "<title>" --bullet "<change>" [--test] [--pr] [--clean-builds] [--dry-run] --json` *(Rule 2 gated)*
   - `finish-push clean --builds|--logs|--worktrees|--all [--dry-run] --json` *(ask user first with sizes/paths)*
-- **`vibemaxxer`**: `status [--json]` (exit `1` if something needs fixing), `sync [--agent antigravity|claude|all] [--dry-run]`
+- **`vibemaxxer`**: `status [--json]` (exit `1` if something needs fixing), `sync [--agent antigravity|claude|all] [--dry-run]`, `ping ["message"]`
 - **`project-sync`** (older name `antigravity-sync` still works): `sync [--prune|--dry-run]`, `validate`, `relocate --to <dir> [--dry-run]`, `list [--group <g>] [--json|--pretty]`, `set-profile ...`
 - **`czkawka-lite-cli`**: Strictly read-only `scan dup|empty-folders|empty-files|temp --dir <path> [--json|--pretty]`
 - **Synced Action Playbooks** (`%USERPROFILE%\.vibemaxxer\actions\`): `clean-computer-and-agents.md`, `duplicate-and-tidiness-audit.md`, `organize-project.md`, `unify-project-library.md` — always run plan-first (`/plan`).

@@ -15,7 +15,8 @@ description: >-
 ## 2. Baseline Files
 1. `README.md` — concise purpose, prerequisites, verified run/test commands, layout.
 2. `AGENTS.md` — project rules, verified commands, runtime constraints, known pitfalls.
-3. `.gitignore` — ignore `node_modules/`, `.venv/`, `__pycache__/`, `.env`, `*.log`, `dist/`, `build/`, OS temps; track lockfiles (`ant.lock`, `package.json`, `pyproject.toml`).
+3. `CLAUDE.md` — one line, `@AGENTS.md`, because Claude Code does not load `AGENTS.md` itself.
+4. `.gitignore` — ignore `node_modules/`, `.venv/`, `__pycache__/`, `.env`, `*.log`, `dist/`, `build/`, OS temps; track lockfiles (`ant.lock`, `package.json`, `pyproject.toml`).
 
 ## 3. Init & Verify
 - Run `git init` locally (do **not** push to GitHub unless requested).

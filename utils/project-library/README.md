@@ -24,7 +24,7 @@ Both binaries resolve the library root directory in this order:
 3. Nearest ancestor (up to 4 levels) of the executable or current working directory containing `library.json`
 4. `%USERPROFILE%\Downloads\Projects`, then the earlier default `%USERPROFILE%\Downloads\Antigravity`
 
-The other Vibemaxxer tools use the same environment variables and default folders (`utils/projects-dir`).
+The other Vibemaxxer tools use the same environment variables and default folders (`utils/toolkit-core`).
 
 ## Moving the Projects Folder
 

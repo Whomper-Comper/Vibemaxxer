@@ -1,9 +1,13 @@
 ---
 title: Discord-Antigravity-MCP
-subtitle: Remote Discord bot, GitHub feed, Web UI / Activity & ANT TypeScript stdio MCP server.
+subtitle: Deprecated — remote Discord bot, GitHub feed, Web UI / Activity & ANT TypeScript stdio MCP server.
 category: Discord & MCP
 icon: discord
 ---
+
+::: warning Deprecated for now
+The code stays available and still works, but it gets no new work. To be told when an agent finishes, use [Discord pings](/agent/hooks); they need no bot.
+:::
 
 Directory: `Discord-Antigravity-MCP/`
 
