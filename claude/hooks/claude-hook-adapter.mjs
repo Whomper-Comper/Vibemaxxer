@@ -55,7 +55,9 @@ export function toAntigravityPayload(hook, payload) {
   }
   const event = EVENT_MAP[payload?.hook_event_name] || payload?.hook_event_name || "";
   return {
+    agent: "Claude Code",
     hookEventName: event,
+    newTurn: payload?.hook_event_name === "UserPromptSubmit",
     conversationId: payload?.session_id || "default",
     cwd: payload?.cwd || "",
     workspacePaths: payload?.cwd ? [payload.cwd] : [],

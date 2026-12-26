@@ -76,7 +76,7 @@ test("a guard that cannot load asks instead of allowing everything", () => {
 test("long-work-ping runs silently for UserPromptSubmit and Stop", () => {
   const sid = `adapter-test-${process.pid}`;
   assert.equal(runAdapter("long-work-ping", { hook_event_name: "UserPromptSubmit", session_id: sid, cwd: repoRoot }), null);
-  const timer = path.join(os.tmpdir(), "antigravity-longwork", `${sid}.json`);
+  const timer = path.join(os.tmpdir(), "vibemaxxer-pings", `${sid}.json`);
   assert.ok(fs.existsSync(timer), "UserPromptSubmit should start the long-work timer");
   assert.equal(runAdapter("long-work-ping", { hook_event_name: "Stop", session_id: sid, cwd: repoRoot }), null);
   assert.ok(!fs.existsSync(timer), "Stop should clear the long-work timer");

@@ -2,18 +2,21 @@
 //
 //   vibemaxxer status [--json]      tools, agent sync, project library, repos needing attention
 //   vibemaxxer sync [sync options]  install rules, skills, hooks and actions for every agent
+//   vibemaxxer ping ["message"]     send yourself a Discord message
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { readPingSettings, sendPing } from "../hooks/long-work-ping.mjs";
 
 const IS_WIN = process.platform === "win32";
 const SHARED = path.join(os.homedir(), ".vibemaxxer");
 const USAGE = `Usage:
   vibemaxxer status [--json]            Check tools, agents, project library and repos (read-only)
   vibemaxxer sync [--agent <name|all>]  Install rules, skills, hooks and actions
-                  [--dry-run] [--no-backup] [--json]`;
+                  [--dry-run] [--no-backup] [--json]
+  vibemaxxer ping ["message"]           Send yourself a Discord message (settings: .env in the repository)`;
 
 function findRepo() {
   const candidates = [process.env.VIBEMAXXER_REPO];
@@ -91,6 +94,10 @@ async function collectStatus(repo) {
     add("Repos", true, alerts.length ? `${alerts.length} with uncommitted or unpushed work` : "all clean and pushed", alerts.map((r) => `${r.name || r.path}: ${r.alerts.join(", ")}`));
   } else add("Repos", false, failure(repos));
 
+  // Optional, so not being set up is no fault either.
+  const { problem } = readPingSettings();
+  add("Discord pings", true, problem ? `off: ${problem}` : "on");
+
   report.ok = report.checks.every((c) => c.ok);
   return report;
 }
@@ -100,6 +107,13 @@ async function main(argv) {
   if (!command || command === "help" || command === "--help" || command === "-h") {
     console.log(USAGE);
     return 0;
+  }
+  if (command === "ping") {
+    const settings = readPingSettings();
+    const problem = settings.problem || (await sendPing(settings, rest.join(" ") || "Pings from Vibemaxxer work."));
+    if (problem) console.error(`Not sent: ${problem}`);
+    else console.log("Ping sent.");
+    return problem ? 1 : 0;
   }
   const repo = findRepo();
   if (!repo) {
