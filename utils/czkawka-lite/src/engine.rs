@@ -247,7 +247,7 @@ pub fn find_duplicates(
                 compute_prehash(&mut buf, &rec, &done_bytes)
             });
             let cur = done_files.fetch_add(1, Ordering::Relaxed) + 1;
-            if cur % 64 == 0 {
+            if cur.is_multiple_of(64) {
                 emit_progress(
                     progress,
                     ScanStage::Prehashing,
@@ -341,7 +341,7 @@ pub fn find_duplicates(
                     compute_full_blake3(&mut buf, &rec, &full_done_bytes, cancel)
                 });
                 let cur = full_done_files.fetch_add(1, Ordering::Relaxed) + 1;
-                if cur % 16 == 0 || cur == total_full_files {
+                if cur.is_multiple_of(16) || cur == total_full_files {
                     emit_progress(
                         progress,
                         ScanStage::Hashing,

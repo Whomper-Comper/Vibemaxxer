@@ -39,10 +39,9 @@ fn main() -> eframe::Result {
 
     if let Some(oracle_cfg) = args.import_oracle.as_deref()
         && let Ok(mut store) = BotStore::load_or_init(&config_path)
+        && store.import_from_oracle_config(oracle_cfg).is_ok()
     {
-        if store.import_from_oracle_config(oracle_cfg).is_ok() {
-            let _ = store.save_atomic(&config_path);
-        }
+        let _ = store.save_atomic(&config_path);
     }
 
     if args.headless {

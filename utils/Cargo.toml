@@ -1,4 +1,4 @@
-# One workspace so the seven crates share dependencies, Cargo.lock and utils/target.
+# One workspace so the crates share dependencies, Cargo.lock and utils/target.
 # Discord-Antigravity-MCP/discord-bot stays a separate crate.
 [workspace]
 resolver = "3"
@@ -13,6 +13,10 @@ members = [
     "tesla",
     "toolkit-core",
 ]
+
+# Every crate here is free of warnings; `cargo clippy` fails on new ones.
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
 
 # Debug symbols were half of the build folder. Crash reports still show file and line.
 [profile.dev]

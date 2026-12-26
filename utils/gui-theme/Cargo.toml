@@ -6,3 +6,6 @@ description = "The pure-black egui theme shared by the Vibemaxxer desktop apps"
 
 [dependencies]
 eframe = { version = "0.38", default-features = false }
+
+[lints]
+workspace = true

@@ -34,8 +34,9 @@ pub struct LogLine {
     pub text: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum ProcessStatus {
+    #[default]
     Idle,
     Running {
         pid: u32,
@@ -47,12 +48,6 @@ pub enum ProcessStatus {
         finished_at: String,
     },
     Failed(String),
-}
-
-impl Default for ProcessStatus {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 #[derive(Debug, Default)]
