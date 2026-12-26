@@ -172,6 +172,10 @@ fn scanner_discovers_preserves_custom_and_prunes() {
     fs::create_dir_all(&ignored_proj).unwrap();
     fs::write(ignored_proj.join(".libraryignore"), "").unwrap();
 
+    let ignored_group = root.join("a-game").join("assets");
+    fs::create_dir_all(&ignored_group).unwrap();
+    fs::write(root.join("a-game").join(".libraryignore"), "").unwrap();
+
     let launcher_dir = root.join("launcher");
     fs::create_dir_all(&launcher_dir).unwrap();
     fs::write(
@@ -611,6 +615,24 @@ fn project_sync_cli_end_to_end() {
         .unwrap();
     assert!(val.status.success());
     assert!(String::from_utf8_lossy(&val.stdout).contains("OK:"));
+    assert!(!String::from_utf8_lossy(&val.stdout).contains("Note:"));
+
+    // Instructions that Claude Code would not load are a note, not an error
+    let agents_md = root.join("tools").join("cli-demo").join("AGENTS.md");
+    fs::write(&agents_md, "# Rules").unwrap();
+    let val = Command::new(exe)
+        .args(["--root", root.to_str().unwrap(), "validate"])
+        .output()
+        .unwrap();
+    assert!(val.status.success());
+    assert!(String::from_utf8_lossy(&val.stdout).contains("Note: 'tools/cli-demo'"));
+    fs::write(agents_md.with_file_name("CLAUDE.md"), "@AGENTS.md").unwrap();
+    assert!(
+        LibraryManifest::load(&root.join("library.json"))
+            .unwrap()
+            .notes(root)
+            .is_empty()
+    );
 
     // 4. set-profile adds & makes default
     let setp = Command::new(exe)

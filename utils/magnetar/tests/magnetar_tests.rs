@@ -259,3 +259,26 @@ fn refuses_protected_system_and_self_pids() {
     assert_eq!(self_kill.targets.len(), 1);
     assert!(!self_kill.targets[0].terminated);
 }
+
+#[test]
+fn locks_command_names_the_program_and_sets_the_exit_code() {
+    let tmp = TempDir::new().unwrap();
+    let locks = |extra: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_magnetar"))
+            .arg("locks")
+            .arg(tmp.path())
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let free = locks(&[]);
+    assert_eq!(free.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&free.stdout).contains("Nothing holds"));
+
+    let held = fs::File::create(tmp.path().join("held.txt")).unwrap();
+    let busy = locks(&["--json"]);
+    drop(held);
+    assert_eq!(busy.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&busy.stdout).unwrap();
+    assert_eq!(report["holders"][0]["pid"], std::process::id());
+}

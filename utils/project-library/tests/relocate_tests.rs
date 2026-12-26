@@ -112,6 +112,26 @@ fn a_failed_step_is_undone() {
 }
 
 #[test]
+fn names_a_program_that_only_has_a_folder_open() {
+    let (_tmp, from, to) = library();
+    let before = snapshot(&from);
+    // Nothing in its command line mentions the folder.
+    let mut child = Command::new("ping.exe")
+        .args(["-n", "60", "127.0.0.1"])
+        .current_dir(from.join("tools"))
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let held = relocate(&from, &to, false);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let held = held.unwrap_err().to_string();
+    let name = format!("PING.EXE (PID {})", child.id()).to_lowercase();
+    assert!(held.to_lowercase().contains(&name), "{held}");
+    assert_eq!(snapshot(&from), before);
+}
+
+#[test]
 fn refuses_while_a_program_runs_from_the_folder_or_the_target_exists() {
     let (_tmp, from, to) = library();
     let before = snapshot(&from);

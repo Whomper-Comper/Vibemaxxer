@@ -145,6 +145,9 @@ fn main() -> Result<()> {
                     manifest.entries.len(),
                     manifest.groups.len()
                 );
+                for note in manifest.notes(&root_dir) {
+                    println!("Note: {note}");
+                }
             } else {
                 for e in &errs {
                     eprintln!("ERR: {e}");

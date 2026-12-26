@@ -7,6 +7,7 @@ use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use toolkit_core::locks::find_locks;
 
 const MAX_SCAN_BYTES: u64 = 1024 * 1024;
 const TEXT_EXTENSIONS: [&str; 16] = [
@@ -103,13 +104,14 @@ pub fn relocate_with(
         return Ok(report);
     }
 
-    fs::rename(&from, &to).with_context(|| {
-        format!(
-            "Could not rename {} to {}. A program may have it or a folder inside it open (often a File Explorer window), or the new path is on another drive",
+    if let Err(cause) = fs::rename(&from, &to) {
+        bail!(
+            "Could not rename {} to {}: {cause}. {}",
             from.display(),
-            to.display()
-        )
-    })?;
+            to.display(),
+            blocked_by(&from)
+        );
+    }
     let finish = || -> Result<()> {
         link(&from, &to)?;
         fs::write(to.join(MANIFEST_FILE_NAME), &after)?;
@@ -140,6 +142,22 @@ pub fn relocate_with(
         }
     }
     Ok(report)
+}
+
+/// Names the programs that hold the folder or anything in it open.
+fn blocked_by(dir: &Path) -> String {
+    let holders = find_locks(dir).map(|r| r.holders).unwrap_or_default();
+    if holders.is_empty() {
+        return "No program was found holding it; the new path may be on another drive".to_string();
+    }
+    let list: Vec<String> = holders
+        .iter()
+        .map(|h| format!("{} (PID {}): {}", h.name, h.pid, h.paths[0].display()))
+        .collect();
+    format!(
+        "Close what these programs have open:\n  {}",
+        list.join("\n  ")
+    )
 }
 
 fn undo(from: &Path, to: &Path, library: &str) -> Result<()> {

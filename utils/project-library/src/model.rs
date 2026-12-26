@@ -14,16 +14,12 @@ pub fn default_root_dir_path() -> PathBuf {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum LaunchMode {
+    #[default]
     Console,
     GuiWindow,
     OpenFolder,
-}
-
-impl Default for LaunchMode {
-    fn default() -> Self {
-        Self::Console
-    }
 }
 
 impl LaunchMode {
@@ -252,6 +248,25 @@ impl LibraryManifest {
             });
             self.groups.sort_by_key(|g| (g.order, g.id.clone()));
         }
+    }
+
+    /// Projects whose instructions only some agents load. Not an error.
+    pub fn notes(&self, root_dir: &Path) -> Vec<String> {
+        self.entries
+            .iter()
+            .filter(|e| e.group != "archive")
+            .filter(|e| {
+                let dir = e.resolve_dir(root_dir);
+                dir.join("AGENTS.md").is_file() && !dir.join("CLAUDE.md").is_file()
+            })
+            .map(|e| {
+                format!(
+                    "'{}' has AGENTS.md but no CLAUDE.md, which Claude Code needs; \
+                     add one containing: @AGENTS.md",
+                    e.id
+                )
+            })
+            .collect()
     }
 
     pub fn validate(&self, root_dir: &Path) -> Vec<String> {

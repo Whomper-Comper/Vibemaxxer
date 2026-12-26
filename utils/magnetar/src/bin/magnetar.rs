@@ -1,4 +1,4 @@
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use magnetar::disk::audit::run_audit;
 use magnetar::disk::clean::run_clean;
@@ -9,6 +9,7 @@ use magnetar::ports::procs::kill_pids;
 use magnetar::ports::tcp::{check_ports, list_listening_ports};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use toolkit_core::locks::{LockReport, find_locks};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum ScopeArg {
@@ -93,6 +94,14 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// List the programs that hold a file or folder open (exit 0 = none, exit 1 = held)
+    Locks {
+        /// File or folder; a folder includes everything inside it
+        path: PathBuf,
+        /// Emit compact JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Inspect listening TCP ports, check port availability, or safely kill process trees
     Ports {
         #[command(subcommand)]
@@ -159,6 +168,30 @@ fn default_user_subdir(parts: &[&str]) -> Option<PathBuf> {
         p.push(part);
     }
     Some(p)
+}
+
+fn print_locks(report: &LockReport) {
+    let path = report.path.display();
+    if report.holders.is_empty() {
+        println!("Nothing holds {path} open ({} checked)", report.checked);
+    } else {
+        println!("Holding {path} open:");
+    }
+    for h in &report.holders {
+        println!("  {} (PID {})", h.name, h.pid);
+        for p in &h.paths {
+            println!("    {}", p.display());
+        }
+        if h.total > h.paths.len() {
+            println!("    ... and {} more", h.total - h.paths.len());
+        }
+    }
+    if report.unreadable > 0 {
+        println!(
+            "{} item(s) could not be checked; run as administrator to include them",
+            report.unreadable
+        );
+    }
 }
 
 fn main() -> Result<ExitCode> {
@@ -257,6 +290,20 @@ fn main() -> Result<ExitCode> {
                 }
             }
             Ok(if report.ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
+        }
+        Commands::Locks { path, json } => {
+            let report =
+                find_locks(&path).with_context(|| format!("Cannot check {}", path.display()))?;
+            if json {
+                println!("{}", serde_json::to_string(&report)?);
+            } else {
+                print_locks(&report);
+            }
+            Ok(if report.holders.is_empty() {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(1)
