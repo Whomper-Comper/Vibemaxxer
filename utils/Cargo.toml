@@ -12,3 +12,10 @@ members = [
     "radiant",
     "tesla",
 ]
+
+# Debug symbols were half of the build folder. Crash reports still show file and line.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
