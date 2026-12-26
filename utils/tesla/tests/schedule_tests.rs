@@ -55,7 +55,11 @@ fn workspace_repo() -> TempDir {
         "[package]\nname = \"app\"\n[target.'cfg(windows)'.dependencies]\nlib-a = { path = \"../lib-a\" }\n",
     );
     write(root, "utils/app/src/lib.rs", "// app\n");
-    write(root, "utils/solo/Cargo.toml", "[package]\nname = \"solo\"\n");
+    write(
+        root,
+        "utils/solo/Cargo.toml",
+        "[package]\nname = \"solo\"\n",
+    );
     write(root, "utils/solo/src/lib.rs", "// solo crate\n");
     write(root, "bot/Cargo.toml", "[package]\nname = \"bot\"\n");
     write(root, "README.md", "# Demo\n");

@@ -177,7 +177,10 @@ fn detects_live_ephemeral_tcp_listener_and_free_port() {
 
     drop(listener);
     let after = check_ports(&[busy_port], &[]).unwrap();
-    assert!(after.all_free, "Dropped port {busy_port} should now be free");
+    assert!(
+        after.all_free,
+        "Dropped port {busy_port} should now be free"
+    );
 }
 
 #[test]
@@ -203,9 +206,17 @@ fn matches_library_json_canonical_entries_and_legacy_projects() {
     )
     .unwrap();
     let c_hints = load_library_hints(Some(&canonical_lib));
-    assert_eq!(match_project(4173, None, &c_hints).as_deref(), Some("demo-web"));
     assert_eq!(
-        match_project(9999, Some("C:/Projects/web-apps/demo-web/bin/app.exe"), &c_hints).as_deref(),
+        match_project(4173, None, &c_hints).as_deref(),
+        Some("demo-web")
+    );
+    assert_eq!(
+        match_project(
+            9999,
+            Some("C:/Projects/web-apps/demo-web/bin/app.exe"),
+            &c_hints
+        )
+        .as_deref(),
         Some("demo-web")
     );
 
@@ -226,7 +237,10 @@ fn matches_library_json_canonical_entries_and_legacy_projects() {
     )
     .unwrap();
     let l_hints = load_library_hints(Some(&legacy_lib));
-    assert_eq!(match_project(3141, None, &l_hints).as_deref(), Some("discord-bot"));
+    assert_eq!(
+        match_project(3141, None, &l_hints).as_deref(),
+        Some("discord-bot")
+    );
 }
 
 #[test]

@@ -140,7 +140,10 @@ fn main() -> Result<ExitCode> {
             if json {
                 println!("{}", serde_json::to_string(&report)?);
             } else {
-                println!("Pharos sync-status agents_md={} bytes", report.agents_md_bytes);
+                println!(
+                    "Pharos sync-status agents_md={} bytes",
+                    report.agents_md_bytes
+                );
                 for scope in &report.scopes {
                     println!(
                         "{} [{}] checked={} ({})",

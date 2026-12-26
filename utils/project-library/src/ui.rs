@@ -127,9 +127,7 @@ impl LibraryApp {
             .or_else(|| manifest.entries.first())
             .map(|e| e.id.clone());
 
-        let mtime = fs::metadata(&manifest_path)
-            .and_then(|m| m.modified())
-            .ok();
+        let mtime = fs::metadata(&manifest_path).and_then(|m| m.modified()).ok();
 
         #[cfg(feature = "bot-panel")]
         let (view, bot_panel) = {
@@ -137,7 +135,8 @@ impl LibraryApp {
                 bot_config_override.as_deref(),
                 Some(&root_dir),
             );
-            let panel = local_bot_control_panel::BotPanelState::new(cfg_path, Some(root_dir.clone()));
+            let panel =
+                local_bot_control_panel::BotPanelState::new(cfg_path, Some(root_dir.clone()));
             let initial_view = if start_in_bots {
                 WorkspaceView::BotPanel
             } else {
@@ -240,7 +239,8 @@ impl LibraryApp {
         self.branch_cache.clear();
         for entry in &self.manifest.entries {
             let dir = entry.resolve_dir(&self.root_dir);
-            self.branch_cache.insert(entry.id.clone(), read_git_branch(&dir));
+            self.branch_cache
+                .insert(entry.id.clone(), read_git_branch(&dir));
         }
     }
 
@@ -316,7 +316,8 @@ impl LibraryApp {
                 self.save_manifest();
             }
             Err(e) => {
-                self.procs.push_system_log(&id, format!("[launcher] ERROR: {e}"));
+                self.procs
+                    .push_system_log(&id, format!("[launcher] ERROR: {e}"));
                 self.set_banner(format!("Launch failed: {e}"), true);
             }
         }
@@ -351,7 +352,8 @@ impl LibraryApp {
         if !wants_kb && ctx.input(|i| i.key_pressed(Key::Slash)) {
             self.focus_search = true;
         }
-        if !wants_kb && ctx.input(|i| i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::ArrowUp)) {
+        if !wants_kb && ctx.input(|i| i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::ArrowUp))
+        {
             let down = ctx.input(|i| i.key_pressed(Key::ArrowDown));
             let visible = self.visible_ids();
             if !visible.is_empty() {
@@ -415,18 +417,24 @@ impl LibraryApp {
                     } else {
                         "LIBRARY".to_string()
                     };
-                    let lib_btn = egui::Button::new(
-                        RichText::new(lib_label)
-                            .size(11.0)
-                            .strong()
-                            .color(if lib_active { TEXT_PRIMARY } else { TEXT_SECONDARY }),
-                    )
-                    .fill(if lib_active { BG_ACTIVE } else { BG_SURFACE })
-                    .stroke(Stroke::new(
-                        1.0,
-                        if lib_active { TEXT_PRIMARY } else { BORDER_HAIRLINE },
-                    ))
-                    .corner_radius(CornerRadius::same(2));
+                    let lib_btn =
+                        egui::Button::new(RichText::new(lib_label).size(11.0).strong().color(
+                            if lib_active {
+                                TEXT_PRIMARY
+                            } else {
+                                TEXT_SECONDARY
+                            },
+                        ))
+                        .fill(if lib_active { BG_ACTIVE } else { BG_SURFACE })
+                        .stroke(Stroke::new(
+                            1.0,
+                            if lib_active {
+                                TEXT_PRIMARY
+                            } else {
+                                BORDER_HAIRLINE
+                            },
+                        ))
+                        .corner_radius(CornerRadius::same(2));
                     if ui.add(lib_btn).clicked() {
                         self.view = WorkspaceView::Library;
                     }
@@ -440,18 +448,24 @@ impl LibraryApp {
                         } else {
                             "BOT PANEL".to_string()
                         };
-                        let bots_btn = egui::Button::new(
-                            RichText::new(bots_label)
-                                .size(11.0)
-                                .strong()
-                                .color(if bots_active { TEXT_PRIMARY } else { TEXT_SECONDARY }),
-                        )
-                        .fill(if bots_active { BG_ACTIVE } else { BG_SURFACE })
-                        .stroke(Stroke::new(
-                            1.0,
-                            if bots_active { TEXT_PRIMARY } else { BORDER_HAIRLINE },
-                        ))
-                        .corner_radius(CornerRadius::same(2));
+                        let bots_btn =
+                            egui::Button::new(RichText::new(bots_label).size(11.0).strong().color(
+                                if bots_active {
+                                    TEXT_PRIMARY
+                                } else {
+                                    TEXT_SECONDARY
+                                },
+                            ))
+                            .fill(if bots_active { BG_ACTIVE } else { BG_SURFACE })
+                            .stroke(Stroke::new(
+                                1.0,
+                                if bots_active {
+                                    TEXT_PRIMARY
+                                } else {
+                                    BORDER_HAIRLINE
+                                },
+                            ))
+                            .corner_radius(CornerRadius::same(2));
                         if ui
                             .add(bots_btn)
                             .on_hover_text("Manage local Windows & Oracle VM Discord bots")
@@ -487,14 +501,20 @@ impl LibraryApp {
                         ] {
                             let active = self.filter == f;
                             let btn = egui::Button::new(
-                                RichText::new(label)
-                                    .size(11.0)
-                                    .color(if active { TEXT_PRIMARY } else { TEXT_SECONDARY }),
+                                RichText::new(label).size(11.0).color(if active {
+                                    TEXT_PRIMARY
+                                } else {
+                                    TEXT_SECONDARY
+                                }),
                             )
                             .fill(if active { BG_ACTIVE } else { BG_SURFACE })
                             .stroke(Stroke::new(
                                 1.0,
-                                if active { BORDER_FOCUS } else { BORDER_HAIRLINE },
+                                if active {
+                                    BORDER_FOCUS
+                                } else {
+                                    BORDER_HAIRLINE
+                                },
                             ))
                             .corner_radius(CornerRadius::same(2));
                             if ui.add(btn).clicked() {
@@ -566,11 +586,11 @@ impl LibraryApp {
                     if let Some((msg, is_err, when)) = &self.banner_message {
                         if when.elapsed() < Duration::from_secs(6) {
                             ui.label(RichText::new(" | ").size(11.5).color(BORDER_CONTROL));
-                            ui.label(
-                                RichText::new(msg)
-                                    .size(11.5)
-                                    .color(if *is_err { ACCENT_ERR } else { ACCENT_SYS }),
-                            );
+                            ui.label(RichText::new(msg).size(11.5).color(if *is_err {
+                                ACCENT_ERR
+                            } else {
+                                ACCENT_SYS
+                            }));
                         }
                     }
 
@@ -689,7 +709,9 @@ impl LibraryApp {
                                                 TEXT_MUTED
                                             };
                                             let dot = if is_running { "●" } else { "○" };
-                                            ui.label(RichText::new(dot).size(10.0).color(dot_color));
+                                            ui.label(
+                                                RichText::new(dot).size(10.0).color(dot_color),
+                                            );
 
                                             let name_color = if item.missing {
                                                 TEXT_MUTED
@@ -806,7 +828,11 @@ impl LibraryApp {
                             if ui.button("EDIT").clicked() {
                                 self.open_edit_modal(&entry);
                             }
-                            let pin_label = if entry.pinned { "★ PINNED" } else { "☆ PIN" };
+                            let pin_label = if entry.pinned {
+                                "★ PINNED"
+                            } else {
+                                "☆ PIN"
+                            };
                             if ui.button(pin_label).clicked() {
                                 self.manifest.entries[entry_idx].pinned = !entry.pinned;
                                 self.save_manifest();
@@ -931,10 +957,10 @@ impl LibraryApp {
                         #[cfg(feature = "bot-panel")]
                         {
                             let is_bot_entry = (entry.group == "discord"
-                                || entry
-                                    .tags
-                                    .iter()
-                                    .any(|t| t.eq_ignore_ascii_case("discord") || t.eq_ignore_ascii_case("bot")))
+                                || entry.tags.iter().any(|t| {
+                                    t.eq_ignore_ascii_case("discord")
+                                        || t.eq_ignore_ascii_case("bot")
+                                }))
                                 && !entry.runtime.to_ascii_lowercase().contains("extension");
                             if is_bot_entry
                                 && ui
@@ -1198,8 +1224,9 @@ impl LibraryApp {
                                 ui.horizontal(|ui| {
                                     ui.text_edit_singleline(&mut modal.relative_path);
                                     if ui.button("Browse").clicked()
-                                        && let Some(picked) =
-                                            rfd::FileDialog::new().set_directory(&self.root_dir).pick_folder()
+                                        && let Some(picked) = rfd::FileDialog::new()
+                                            .set_directory(&self.root_dir)
+                                            .pick_folder()
                                     {
                                         if let Ok(rel) = picked.strip_prefix(&self.root_dir) {
                                             modal.relative_path = rel.to_string_lossy().to_string();
@@ -1273,9 +1300,21 @@ impl LibraryApp {
                                         egui::ComboBox::from_id_salt(format!("prof_mode_{i}"))
                                             .selected_text(p.mode.label())
                                             .show_ui(ui, |ui| {
-                                                ui.selectable_value(&mut p.mode, LaunchMode::Console, "Console");
-                                                ui.selectable_value(&mut p.mode, LaunchMode::GuiWindow, "GUI Window");
-                                                ui.selectable_value(&mut p.mode, LaunchMode::OpenFolder, "Open Folder");
+                                                ui.selectable_value(
+                                                    &mut p.mode,
+                                                    LaunchMode::Console,
+                                                    "Console",
+                                                );
+                                                ui.selectable_value(
+                                                    &mut p.mode,
+                                                    LaunchMode::GuiWindow,
+                                                    "GUI Window",
+                                                );
+                                                ui.selectable_value(
+                                                    &mut p.mode,
+                                                    LaunchMode::OpenFolder,
+                                                    "Open Folder",
+                                                );
                                             });
                                         ui.end_row();
 
@@ -1314,13 +1353,19 @@ impl LibraryApp {
                 ui.horizontal(|ui| {
                     if ui.button("Save").clicked() {
                         if modal.name.trim().is_empty() || modal.relative_path.trim().is_empty() {
-                            modal.error = Some("Name and relative folder path are required.".to_string());
+                            modal.error =
+                                Some("Name and relative folder path are required.".to_string());
                         } else {
                             let final_id = if modal.is_new {
                                 format!(
                                     "{}/{}",
                                     modal.group,
-                                    modal.relative_path.replace('\\', "/").split('/').next_back().unwrap_or("app")
+                                    modal
+                                        .relative_path
+                                        .replace('\\', "/")
+                                        .split('/')
+                                        .next_back()
+                                        .unwrap_or("app")
                                 )
                             } else {
                                 modal.id.clone()
@@ -1357,7 +1402,8 @@ impl LibraryApp {
 
                             self.manifest.ensure_group(&modal.group);
                             if let Some(orig) = &modal.original_id
-                                && let Some(e) = self.manifest.entries.iter_mut().find(|x| &x.id == orig)
+                                && let Some(e) =
+                                    self.manifest.entries.iter_mut().find(|x| &x.id == orig)
                             {
                                 e.name = modal.name.trim().to_string();
                                 e.group = modal.group.clone();
@@ -1438,9 +1484,18 @@ impl LibraryApp {
                     });
 
                 ui.add_space(6.0);
-                ui.checkbox(&mut draft.stop_on_exit, "Confirm / stop running apps on close");
-                ui.checkbox(&mut draft.show_archived, "Include archived projects in ALL view");
-                ui.checkbox(&mut draft.auto_reload_manifest, "Auto-reload library.json changes from disk");
+                ui.checkbox(
+                    &mut draft.stop_on_exit,
+                    "Confirm / stop running apps on close",
+                );
+                ui.checkbox(
+                    &mut draft.show_archived,
+                    "Include archived projects in ALL view",
+                );
+                ui.checkbox(
+                    &mut draft.auto_reload_manifest,
+                    "Auto-reload library.json changes from disk",
+                );
 
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
@@ -1482,10 +1537,9 @@ impl LibraryApp {
                 ));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    let stop_btn = egui::Button::new(
-                        RichText::new("Stop All & Quit").color(Color32::WHITE),
-                    )
-                    .fill(ACCENT_STOP);
+                    let stop_btn =
+                        egui::Button::new(RichText::new("Stop All & Quit").color(Color32::WHITE))
+                            .fill(ACCENT_STOP);
                     if ui.add(stop_btn).clicked() {
                         self.stop_everything();
                         self.confirm_close_modal = false;

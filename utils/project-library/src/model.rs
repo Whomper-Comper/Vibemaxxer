@@ -303,7 +303,10 @@ impl LibraryManifest {
                 }
                 for (i, p) in entry.profiles.iter().enumerate() {
                     if p.name.trim().is_empty() {
-                        errors.push(format!("Entry '{}' profile #{} has empty name", entry.id, i));
+                        errors.push(format!(
+                            "Entry '{}' profile #{} has empty name",
+                            entry.id, i
+                        ));
                     }
                     if p.mode != LaunchMode::OpenFolder && p.command.trim().is_empty() {
                         errors.push(format!(

@@ -1,9 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use project_library::model::resolve_root_and_manifest;
-use project_library::ui::LibraryApp;
 use clap::{Parser, ValueEnum};
 use eframe::egui;
+use project_library::model::resolve_root_and_manifest;
+use project_library::ui::LibraryApp;
 use std::path::PathBuf;
 
 #[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]

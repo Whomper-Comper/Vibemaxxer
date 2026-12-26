@@ -209,7 +209,10 @@ impl LocalBotManager {
 
     pub fn start(&mut self, bot: &BotProfile, masks: &[String]) -> Result<()> {
         if bot.target != BotTarget::LocalWindows {
-            bail!("'{}' is configured as a remote Oracle bot, not local.", bot.name);
+            bail!(
+                "'{}' is configured as a remote Oracle bot, not local.",
+                bot.name
+            );
         }
         if self.is_running(&bot.id) {
             bail!("'{}' is already running.", bot.name);
@@ -304,7 +307,11 @@ impl LocalBotManager {
         let Some(mut proc) = self.active.remove(bot_id) else {
             return Ok(());
         };
-        self.push_log(bot_id, "[local] Stopping bot process tree...", LogLevel::Header);
+        self.push_log(
+            bot_id,
+            "[local] Stopping bot process tree...",
+            LogLevel::Header,
+        );
         if let Some(job) = &proc.job {
             let _ = job.terminate(1);
         }
@@ -421,7 +428,9 @@ pub fn resolve_local_start_command(bot: &BotProfile, dir: &Path) -> Result<(Stri
             }
             bail!("Could not find Python entry script; set Start Command or Entry File.");
         }
-        LocalRuntime::RustCargo => Ok(("cargo".to_string(), vec!["run".into(), "--release".into()])),
+        LocalRuntime::RustCargo => {
+            Ok(("cargo".to_string(), vec!["run".into(), "--release".into()]))
+        }
         LocalRuntime::Auto | LocalRuntime::Custom => {
             if dir.join("Start-Discord-Bot.cmd").is_file() {
                 return Ok((
@@ -538,7 +547,10 @@ pub fn run_local_action(
             }
             match fs::read_to_string(&env_path) {
                 Ok(content) => {
-                    emit(format!("• Keys in {}:", env_path.display()), LogLevel::Header);
+                    emit(
+                        format!("• Keys in {}:", env_path.display()),
+                        LogLevel::Header,
+                    );
                     for line in content.lines() {
                         let trimmed = line.trim();
                         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -560,12 +572,18 @@ pub fn run_local_action(
         }
         "backup" => {
             if !dir.is_dir() {
-                emit(format!("✖ Folder not found: {}", dir.display()), LogLevel::Error);
+                emit(
+                    format!("✖ Folder not found: {}", dir.display()),
+                    LogLevel::Error,
+                );
                 return 1;
             }
             let backup_dir = dir.join("backups");
             if let Err(e) = fs::create_dir_all(&backup_dir) {
-                emit(format!("✖ Could not create backups folder: {e}"), LogLevel::Error);
+                emit(
+                    format!("✖ Could not create backups folder: {e}"),
+                    LogLevel::Error,
+                );
                 return 1;
             }
             let ts = Local::now().format("%Y%m%d-%H%M%S").to_string();
@@ -649,7 +667,10 @@ pub fn run_local_action(
         }
         "prepare" => {
             if bot.local_dir.trim().is_empty() {
-                emit("✖ Set the local bot folder in the sidebar first.".to_string(), LogLevel::Error);
+                emit(
+                    "✖ Set the local bot folder in the sidebar first.".to_string(),
+                    LogLevel::Error,
+                );
                 return 1;
             }
             if !bot.repo.is_empty() && !dir.join(".git").exists() {
@@ -719,11 +740,28 @@ pub fn run_local_action(
         }
         "gitstatus" => {
             if !dir.is_dir() {
-                emit(format!("✖ Folder not found: {}", dir.display()), LogLevel::Error);
+                emit(
+                    format!("✖ Folder not found: {}", dir.display()),
+                    LogLevel::Error,
+                );
                 return 1;
             }
-            let c1 = run_streamed_cmd("git", &["remote", "-v"], &dir, masks, cancel.clone(), &mut emit);
-            let c2 = run_streamed_cmd("git", &["status", "-sb"], &dir, masks, cancel.clone(), &mut emit);
+            let c1 = run_streamed_cmd(
+                "git",
+                &["remote", "-v"],
+                &dir,
+                masks,
+                cancel.clone(),
+                &mut emit,
+            );
+            let c2 = run_streamed_cmd(
+                "git",
+                &["status", "-sb"],
+                &dir,
+                masks,
+                cancel.clone(),
+                &mut emit,
+            );
             let c3 = run_streamed_cmd(
                 "git",
                 &["log", "-5", "--format=%h %ar %s"],
@@ -732,30 +770,67 @@ pub fn run_local_action(
                 cancel,
                 &mut emit,
             );
-            let code = if c1 != 0 { c1 } else if c2 != 0 { c2 } else { c3 };
+            let code = if c1 != 0 {
+                c1
+            } else if c2 != 0 {
+                c2
+            } else {
+                c3
+            };
             emit(
                 if code == 0 {
                     "✔ Done".to_string()
                 } else {
                     format!("✖ Failed (exit {code})")
                 },
-                if code == 0 { LogLevel::Success } else { LogLevel::Error },
+                if code == 0 {
+                    LogLevel::Success
+                } else {
+                    LogLevel::Error
+                },
             );
             code
         }
         "clone" => {
             if bot.repo.is_empty() {
-                emit("✖ Set Repository URL in the sidebar first.".to_string(), LogLevel::Error);
+                emit(
+                    "✖ Set Repository URL in the sidebar first.".to_string(),
+                    LogLevel::Error,
+                );
                 return 1;
             }
             let code = if dir.join(".git").exists() {
-                emit("• Repo exists, fetching and fast-forwarding...".to_string(), LogLevel::Normal);
-                let c1 = run_streamed_cmd("git", &["fetch", "origin", &bot.branch], &dir, masks, cancel.clone(), &mut emit);
+                emit(
+                    "• Repo exists, fetching and fast-forwarding...".to_string(),
+                    LogLevel::Normal,
+                );
+                let c1 = run_streamed_cmd(
+                    "git",
+                    &["fetch", "origin", &bot.branch],
+                    &dir,
+                    masks,
+                    cancel.clone(),
+                    &mut emit,
+                );
                 if c1 != 0 {
                     c1
                 } else {
-                    let _ = run_streamed_cmd("git", &["checkout", &bot.branch], &dir, masks, cancel.clone(), &mut emit);
-                    run_streamed_cmd("git", &["pull", "--ff-only", "origin", &bot.branch], &dir, masks, cancel.clone(), &mut emit)
+                    let _ = run_streamed_cmd(
+                        "git",
+                        &["checkout", &bot.branch],
+                        &dir,
+                        masks,
+                        cancel.clone(),
+                        &mut emit,
+                    );
+                    run_streamed_cmd(
+                        "git",
+                        &["pull", "--ff-only", "origin", &bot.branch],
+                        &dir,
+                        masks,
+                        cancel.clone(),
+                        &mut emit,
+                    )
                 }
             } else {
                 if let Some(parent) = dir.parent() {
@@ -763,7 +838,13 @@ pub fn run_local_action(
                 }
                 run_streamed_cmd(
                     "git",
-                    &["clone", "-b", &bot.branch, &bot.repo, &dir.to_string_lossy()],
+                    &[
+                        "clone",
+                        "-b",
+                        &bot.branch,
+                        &bot.repo,
+                        &dir.to_string_lossy(),
+                    ],
                     dir.parent().unwrap_or_else(|| Path::new(".")),
                     masks,
                     cancel.clone(),
@@ -787,20 +868,39 @@ pub fn run_local_action(
         }
         "resetrepo" => {
             if !dir.join(".git").exists() {
-                emit("✖ No .git repository in local bot folder.".to_string(), LogLevel::Error);
+                emit(
+                    "✖ No .git repository in local bot folder.".to_string(),
+                    LogLevel::Error,
+                );
                 return 1;
             }
             let remote_ref = format!("origin/{}", bot.branch);
-            let code = run_streamed_cmd("git", &["fetch", "origin", &bot.branch], &dir, masks, cancel.clone(), &mut emit);
+            let code = run_streamed_cmd(
+                "git",
+                &["fetch", "origin", &bot.branch],
+                &dir,
+                masks,
+                cancel.clone(),
+                &mut emit,
+            );
             let code = if code == 0 {
-                run_streamed_cmd("git", &["reset", "--hard", &remote_ref], &dir, masks, cancel.clone(), &mut emit)
+                run_streamed_cmd(
+                    "git",
+                    &["reset", "--hard", &remote_ref],
+                    &dir,
+                    masks,
+                    cancel.clone(),
+                    &mut emit,
+                )
             } else {
                 code
             };
             let code = if code == 0 {
                 run_streamed_cmd(
                     "git",
-                    &["clean", "-fd", "-e", ".env", "-e", "*.db*", "-e", "backups/"],
+                    &[
+                        "clean", "-fd", "-e", ".env", "-e", "*.db*", "-e", "backups/",
+                    ],
                     &dir,
                     masks,
                     cancel,
@@ -815,17 +915,27 @@ pub fn run_local_action(
                 } else {
                     format!("✖ Failed (exit {code})")
                 },
-                if code == 0 { LogLevel::Success } else { LogLevel::Error },
+                if code == 0 {
+                    LogLevel::Success
+                } else {
+                    LogLevel::Error
+                },
             );
             code
         }
         "cmds" => {
             if !dir.is_dir() {
-                emit(format!("✖ Folder not found: {}", dir.display()), LogLevel::Error);
+                emit(
+                    format!("✖ Folder not found: {}", dir.display()),
+                    LogLevel::Error,
+                );
                 return 1;
             }
             if bot.cmd_sync_cmd.trim().is_empty() {
-                emit("⚠ No command sync script configured for this bot.".to_string(), LogLevel::Warn);
+                emit(
+                    "⚠ No command sync script configured for this bot.".to_string(),
+                    LogLevel::Warn,
+                );
                 emit("✔ Done".to_string(), LogLevel::Success);
                 return 0;
             }
@@ -836,13 +946,20 @@ pub fn run_local_action(
                 } else {
                     format!("✖ Failed (exit {code})")
                 },
-                if code == 0 { LogLevel::Success } else { LogLevel::Error },
+                if code == 0 {
+                    LogLevel::Success
+                } else {
+                    LogLevel::Error
+                },
             );
             code
         }
         "deploy" | "redeploy" => {
             if !dir.is_dir() {
-                emit(format!("✖ Folder not found: {}", dir.display()), LogLevel::Error);
+                emit(
+                    format!("✖ Folder not found: {}", dir.display()),
+                    LogLevel::Error,
+                );
                 return 1;
             }
             if action == "deploy" && dir.join(".git").exists() {
@@ -872,9 +989,14 @@ pub fn run_local_action(
                 LocalRuntime::Ant => {
                     run_streamed_cmd("ant", &["install"], &dir, masks, cancel.clone(), &mut emit)
                 }
-                LocalRuntime::NodePnpm => {
-                    run_streamed_cmd("pnpm.cmd", &["install"], &dir, masks, cancel.clone(), &mut emit)
-                }
+                LocalRuntime::NodePnpm => run_streamed_cmd(
+                    "pnpm.cmd",
+                    &["install"],
+                    &dir,
+                    masks,
+                    cancel.clone(),
+                    &mut emit,
+                ),
                 LocalRuntime::NodeNpm if dir.join("package.json").is_file() => {
                     if dir.join("package-lock.json").is_file() {
                         run_streamed_cmd(
@@ -908,7 +1030,10 @@ pub fn run_local_action(
                     )
                 }
                 _ => {
-                    emit("• No package install step required for this runtime.".to_string(), LogLevel::Normal);
+                    emit(
+                        "• No package install step required for this runtime.".to_string(),
+                        LogLevel::Normal,
+                    );
                     0
                 }
             };
@@ -919,7 +1044,8 @@ pub fn run_local_action(
 
             if !bot.build_cmd.trim().is_empty() {
                 emit("• Building...".to_string(), LogLevel::Header);
-                let b_code = run_powershell_line(&bot.build_cmd, &dir, masks, cancel.clone(), &mut emit);
+                let b_code =
+                    run_powershell_line(&bot.build_cmd, &dir, masks, cancel.clone(), &mut emit);
                 if b_code != 0 {
                     emit(format!("✖ Failed (exit {b_code})"), LogLevel::Error);
                     return b_code;
@@ -955,7 +1081,11 @@ pub fn run_local_action(
                 } else {
                     format!("✖ Failed (exit {code})")
                 },
-                if code == 0 { LogLevel::Success } else { LogLevel::Error },
+                if code == 0 {
+                    LogLevel::Success
+                } else {
+                    LogLevel::Error
+                },
             );
             code
         }

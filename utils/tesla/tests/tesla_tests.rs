@@ -9,9 +9,7 @@ use tesla::discover::{DiscoverOptions, ToolAvailability, discover_workspace};
 use tesla::hygiene::run_hygiene;
 use tesla::logs::{RollOptions, compact_failure_tail, roll_log, summarize_stats};
 use tesla::model::{CheckKind, CheckSpec, CheckStatus, FindingSeverity, RunMode, StackKind};
-use tesla::runner::{
-    RunOptions, compact_tail, execute_checks, execute_single_check, strip_ansi,
-};
+use tesla::runner::{RunOptions, compact_tail, execute_checks, execute_single_check, strip_ansi};
 use tesla::safety::{forbidden_exe_builder_reason, script_body_has_exe_builder};
 
 fn s(v: &str) -> String {
@@ -127,7 +125,11 @@ fn hygiene_detects_secrets_personal_paths_links_caps_and_supports_both_ignore_ma
         .iter()
         .filter(|f| f.rule == "hygiene/personal-path")
         .collect();
-    assert_eq!(pii.len(), 1, "expected exactly 1 personal-path finding: {pii:?}");
+    assert_eq!(
+        pii.len(),
+        1,
+        "expected exactly 1 personal-path finding: {pii:?}"
+    );
     assert!(pii[0].message.contains("RealPersonName"));
 
     let links: Vec<_> = findings
@@ -172,7 +174,11 @@ fn discovery_detects_multi_stack_workspace_and_respects_modes_and_filters() {
         r#"{"name":"demo-mcp","scripts":{"test":"ant test/smoke_test.mjs"}}"#,
     )
     .unwrap();
-    fs::write(ant_dir.join("test").join("smoke_test.mjs"), "console.log('ok');").unwrap();
+    fs::write(
+        ant_dir.join("test").join("smoke_test.mjs"),
+        "console.log('ok');",
+    )
+    .unwrap();
 
     let node_dir = root.join("web");
     fs::create_dir_all(&node_dir).unwrap();
@@ -185,7 +191,11 @@ fn discovery_detects_multi_stack_workspace_and_respects_modes_and_filters() {
 
     let py_dir = root.join("pyapp");
     fs::create_dir_all(py_dir.join("tests")).unwrap();
-    fs::write(py_dir.join("pyproject.toml"), "[project]\nname = \"pyapp\"\n").unwrap();
+    fs::write(
+        py_dir.join("pyproject.toml"),
+        "[project]\nname = \"pyapp\"\n",
+    )
+    .unwrap();
     fs::write(py_dir.join("main.py"), "def add(a, b):\n    return a + b\n").unwrap();
     fs::write(
         py_dir.join("tests").join("test_add.py"),
@@ -198,8 +208,16 @@ fn discovery_detects_multi_stack_workspace_and_respects_modes_and_filters() {
     fs::create_dir_all(agent_dir.join("scripts")).unwrap();
     fs::create_dir_all(agent_dir.join("tests")).unwrap();
     fs::write(agent_dir.join("rules").join("AGENTS.md"), "# Rules\n").unwrap();
-    fs::write(agent_dir.join("scripts").join("sync.mjs"), "console.log('dry');").unwrap();
-    fs::write(agent_dir.join("tests").join("hooks_test.mjs"), "console.log('ok');").unwrap();
+    fs::write(
+        agent_dir.join("scripts").join("sync.mjs"),
+        "console.log('dry');",
+    )
+    .unwrap();
+    fs::write(
+        agent_dir.join("tests").join("hooks_test.mjs"),
+        "console.log('ok');",
+    )
+    .unwrap();
 
     let cfg = TeslaConfig::default();
     let tools = mock_tools();
@@ -224,7 +242,11 @@ fn discovery_detects_multi_stack_workspace_and_respects_modes_and_filters() {
             .iter()
             .any(|t| t.stack == StackKind::AgentInstructions)
     );
-    assert!(full.checks.iter().any(|c| c.id.ends_with(":no-default-features")));
+    assert!(
+        full.checks
+            .iter()
+            .any(|c| c.id.ends_with(":no-default-features"))
+    );
     assert!(full.checks.iter().any(|c| c.id.ends_with(":fmt")));
 
     let node_test = full
@@ -428,8 +450,18 @@ fn log_compaction_rolls_ansi_dedups_folds_frames_and_compacts_failure_tails() {
     assert!(report.error_count >= 11);
     assert!(report.lines.iter().all(|l| !l.contains('\x1b')));
     assert!(report.lines.iter().any(|l| l.contains("folded 2 external")));
-    assert!(report.project_refs.iter().any(|r| r.contains("src/main.rs:42:9")));
-    assert!(report.project_refs.iter().any(|r| r.contains("server.ts:19:5")));
+    assert!(
+        report
+            .project_refs
+            .iter()
+            .any(|r| r.contains("src/main.rs:42:9"))
+    );
+    assert!(
+        report
+            .project_refs
+            .iter()
+            .any(|r| r.contains("server.ts:19:5"))
+    );
 
     let raw_lines: Vec<String> = log.lines().map(|l| l.to_string()).collect();
     let tail = compact_failure_tail(&raw_lines, 12, 2048);

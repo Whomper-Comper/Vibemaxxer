@@ -60,19 +60,24 @@ pub fn relocate_with(
         bail!("{} has no {MANIFEST_FILE_NAME}", from.display());
     }
     if fs::symlink_metadata(&to).is_ok() {
-        bail!("{} already exists; choose a path that does not", to.display());
+        bail!(
+            "{} already exists; choose a path that does not",
+            to.display()
+        );
     }
     if to.starts_with(&from) {
         bail!("The new folder cannot be inside the old one");
     }
-    let parent = to.parent().context("The new folder needs a parent folder")?;
+    let parent = to
+        .parent()
+        .context("The new folder needs a parent folder")?;
     if !parent.is_dir() {
         bail!("{} does not exist", parent.display());
     }
 
     let before = fs::read_to_string(&manifest_path)?;
-    let manifest: LibraryManifest =
-        serde_json::from_str(before.trim_start_matches('\u{feff}')).context("Invalid library.json")?;
+    let manifest: LibraryManifest = serde_json::from_str(before.trim_start_matches('\u{feff}'))
+        .context("Invalid library.json")?;
     let errors = manifest.validate(&from);
     if !errors.is_empty() {
         bail!("Fix library.json first:\n  {}", errors.join("\n  "));
@@ -111,7 +116,10 @@ pub fn relocate_with(
         let moved = LibraryManifest::load(&to.join(MANIFEST_FILE_NAME))?;
         let errors = moved.validate(&to);
         if !errors.is_empty() {
-            bail!("library.json is not valid after the move: {}", errors.join("; "));
+            bail!(
+                "library.json is not valid after the move: {}",
+                errors.join("; ")
+            );
         }
         Ok(())
     };
@@ -184,8 +192,8 @@ fn processes_using(dir: &Path) -> Result<Vec<String>> {
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()
         .context("Could not list running programs")?;
-    let all: Vec<ProcessInfo> =
-        serde_json::from_slice(&out.stdout).context("Could not read the list of running programs")?;
+    let all: Vec<ProcessInfo> = serde_json::from_slice(&out.stdout)
+        .context("Could not read the list of running programs")?;
 
     let mut own = vec![std::process::id()];
     while let Some(parent) = all
@@ -205,7 +213,13 @@ fn processes_using(dir: &Path) -> Result<Vec<String>> {
                 .flatten()
                 .any(|text| find_path(text, dir).is_some())
         })
-        .map(|p| format!("{} (PID {})", p.name.as_deref().unwrap_or("?"), p.process_id))
+        .map(|p| {
+            format!(
+                "{} (PID {})",
+                p.name.as_deref().unwrap_or("?"),
+                p.process_id
+            )
+        })
         .collect())
 }
 

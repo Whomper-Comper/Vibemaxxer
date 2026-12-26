@@ -40,7 +40,10 @@ fn matches_user_excludes(path: &Path, patterns: &[String]) -> bool {
     if patterns.is_empty() {
         return false;
     }
-    let path_norm = path.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+    let path_norm = path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -106,7 +109,10 @@ pub fn safe_guard_reason(path: &Path, is_dir: bool) -> Option<&'static str> {
         .and_then(|n| n.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
-    let path_lower = path.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+    let path_lower = path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
 
     // 0-byte sentinel / project marker files
     if matches!(

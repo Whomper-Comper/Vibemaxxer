@@ -131,7 +131,10 @@ pub fn collect_tree_pids(
     let mut children_map: HashMap<u32, Vec<u32>> = HashMap::new();
     for info in procs.values() {
         if info.parent_pid != 0 && info.parent_pid != info.pid {
-            children_map.entry(info.parent_pid).or_default().push(info.pid);
+            children_map
+                .entry(info.parent_pid)
+                .or_default()
+                .push(info.pid);
         }
     }
 

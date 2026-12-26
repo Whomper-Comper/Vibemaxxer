@@ -14,8 +14,8 @@ use local_bot_control_panel::local_ops::{
     format_duration_secs, resolve_local_start_command, run_local_action, split_shell_args,
 };
 use local_bot_control_panel::remote_ops::{
-    RemoteActionParams, auth_repo_url, build_ecosystem_cjs, build_removal_script,
-    build_remote_script, build_scp_args, build_ssh_args, parse_status_output, sh_quote,
+    RemoteActionParams, auth_repo_url, build_ecosystem_cjs, build_remote_script,
+    build_removal_script, build_scp_args, build_ssh_args, parse_status_output, sh_quote,
     wrap_bash_base64,
 };
 use local_bot_control_panel::win_job::{
@@ -79,11 +79,29 @@ fn config_helpers_validation_backup_and_imports() {
     // Duplicate local dirs (case-insensitive & trailing slash) must fail validation
     let mut store = BotStore::default();
     store
-        .add_local("Bot A", r"C:\Bots\Alpha\", "", LocalRuntime::Auto, "", "", "", "")
+        .add_local(
+            "Bot A",
+            r"C:\Bots\Alpha\",
+            "",
+            LocalRuntime::Auto,
+            "",
+            "",
+            "",
+            "",
+        )
         .unwrap();
     assert!(
         store
-            .add_local("Bot B", "c:/bots/alpha", "", LocalRuntime::Auto, "", "", "", "")
+            .add_local(
+                "Bot B",
+                "c:/bots/alpha",
+                "",
+                LocalRuntime::Auto,
+                "",
+                "",
+                "",
+                ""
+            )
             .is_err()
     );
 
@@ -93,7 +111,11 @@ fn config_helpers_validation_backup_and_imports() {
     store.save_atomic(&cfg_path).unwrap();
     assert!(cfg_path.is_file());
     store.save_atomic(&cfg_path).unwrap();
-    assert!(dir.path().join("bot-panel-config.json.pre-v3.bak").is_file());
+    assert!(
+        dir.path()
+            .join("bot-panel-config.json.pre-v3.bak")
+            .is_file()
+    );
 
     // resolve_config_path respects cli_config > library_root
     assert_eq!(resolve_config_path(Some(&cfg_path), None), cfg_path);
@@ -124,7 +146,11 @@ fn local_ops_runtime_detection_start_resolution_and_manager_lifecycle() {
     let d_ant = root.join("ant_bot");
     fs::create_dir_all(&d_ant).unwrap();
     fs::write(d_ant.join("ant.lock"), "").unwrap();
-    fs::write(d_ant.join("package.json"), r#"{"scripts":{"start":"ant index.ts"}}"#).unwrap();
+    fs::write(
+        d_ant.join("package.json"),
+        r#"{"scripts":{"start":"ant index.ts"}}"#,
+    )
+    .unwrap();
     assert_eq!(detect_local_runtime(&d_ant), LocalRuntime::Ant);
 
     let d_pnpm = root.join("pnpm_bot");
@@ -134,7 +160,11 @@ fn local_ops_runtime_detection_start_resolution_and_manager_lifecycle() {
 
     let d_npm = root.join("npm_bot");
     fs::create_dir_all(&d_npm).unwrap();
-    fs::write(d_npm.join("package.json"), r#"{"scripts":{"dev":"node bot.js"}}"#).unwrap();
+    fs::write(
+        d_npm.join("package.json"),
+        r#"{"scripts":{"dev":"node bot.js"}}"#,
+    )
+    .unwrap();
     assert_eq!(detect_local_runtime(&d_npm), LocalRuntime::NodeNpm);
 
     let d_rust = root.join("rust_bot");
@@ -155,14 +185,32 @@ fn local_ops_runtime_detection_start_resolution_and_manager_lifecycle() {
     // resolve_local_start_command checks
     let mut store = BotStore::default();
     store
-        .add_local("AntBot", &d_ant.to_string_lossy(), "", LocalRuntime::Auto, "", "", "", "")
+        .add_local(
+            "AntBot",
+            &d_ant.to_string_lossy(),
+            "",
+            LocalRuntime::Auto,
+            "",
+            "",
+            "",
+            "",
+        )
         .unwrap();
     let (cmd, args) = resolve_local_start_command(&store.bots[0], &d_ant).unwrap();
     assert_eq!(cmd, "ant");
     assert_eq!(args, vec!["run", "start"]);
 
     store
-        .add_local("PyBot", &d_py.to_string_lossy(), "", LocalRuntime::Auto, "", "", "", "")
+        .add_local(
+            "PyBot",
+            &d_py.to_string_lossy(),
+            "",
+            LocalRuntime::Auto,
+            "",
+            "",
+            "",
+            "",
+        )
         .unwrap();
     let (py_cmd, py_args) = resolve_local_start_command(&store.bots[1], &d_py).unwrap();
     assert!(py_cmd.ends_with(r".venv\Scripts\python.exe"));
@@ -170,7 +218,16 @@ fn local_ops_runtime_detection_start_resolution_and_manager_lifecycle() {
 
     // Undetectable empty dir returns Err
     store
-        .add_local("Empty", &d_empty.to_string_lossy(), "", LocalRuntime::Auto, "", "", "", "")
+        .add_local(
+            "Empty",
+            &d_empty.to_string_lossy(),
+            "",
+            LocalRuntime::Auto,
+            "",
+            "",
+            "",
+            "",
+        )
         .unwrap();
     assert!(resolve_local_start_command(&store.bots[2], &d_empty).is_err());
 
@@ -178,21 +235,47 @@ fn local_ops_runtime_detection_start_resolution_and_manager_lifecycle() {
     let bot = store.bots[2].clone();
     let mut out_lines = Vec::new();
     assert_eq!(
-        run_local_action(&bot, "envshow", "", &[], Arc::new(AtomicBool::new(false)), |l, _| {
-            out_lines.push(l)
-        }),
+        run_local_action(
+            &bot,
+            "envshow",
+            "",
+            &[],
+            Arc::new(AtomicBool::new(false)),
+            |l, _| { out_lines.push(l) }
+        ),
         1
     );
     assert_eq!(
-        run_local_action(&bot, "backup", "", &[], Arc::new(AtomicBool::new(false)), |_, _| {}),
+        run_local_action(
+            &bot,
+            "backup",
+            "",
+            &[],
+            Arc::new(AtomicBool::new(false)),
+            |_, _| {}
+        ),
         0
     );
     assert_eq!(
-        run_local_action(&bot, "custom", "   ", &[], Arc::new(AtomicBool::new(false)), |_, _| {}),
+        run_local_action(
+            &bot,
+            "custom",
+            "   ",
+            &[],
+            Arc::new(AtomicBool::new(false)),
+            |_, _| {}
+        ),
         1
     );
     assert_eq!(
-        run_local_action(&bot, "no_such_action", "", &[], Arc::new(AtomicBool::new(false)), |_, _| {}),
+        run_local_action(
+            &bot,
+            "no_such_action",
+            "",
+            &[],
+            Arc::new(AtomicBool::new(false)),
+            |_, _| {}
+        ),
         1
     );
     assert_eq!(
@@ -240,7 +323,10 @@ fn local_ops_runtime_detection_start_resolution_and_manager_lifecycle() {
     assert_eq!(classify_line("⚠ low mem", false), LogLevel::Warn);
     assert_eq!(classify_line("✔ online", false), LogLevel::Success);
     assert_eq!(classify_line("plain", true), LogLevel::Warn);
-    assert_eq!(split_shell_args(r#"-a "hello world" -b"#), vec!["-a", "hello world", "-b"]);
+    assert_eq!(
+        split_shell_args(r#"-a "hello world" -b"#),
+        vec!["-a", "hello world", "-b"]
+    );
     assert_eq!(format_duration_secs(45), "45s");
     assert_eq!(format_duration_secs(125), "2m 5s");
     assert_eq!(format_duration_secs(7320), "2h 2m");
@@ -266,7 +352,11 @@ fn remote_ops_scripts_quoting_args_and_status_edge_cases() {
     store.server.user = "ubuntu".into();
     store.server.key = r"C:\Keys\id_ed25519".into();
     store
-        .add_remote("Arena Bot", "https://github.com/org/arena.git", "dist/bot.js")
+        .add_remote(
+            "Arena Bot",
+            "https://github.com/org/arena.git",
+            "dist/bot.js",
+        )
         .unwrap();
     let bot = &store.bots[0];
 
@@ -281,7 +371,10 @@ fn remote_ops_scripts_quoting_args_and_status_edge_cases() {
 
     let scp = build_scp_args(&store.server, "local.env", "/home/ubuntu/.env");
     assert!(scp.windows(2).any(|w| w == ["-P", "2222"]));
-    assert!(scp.iter().any(|a| a == "ubuntu@192.0.2.10:/home/ubuntu/.env"));
+    assert!(
+        scp.iter()
+            .any(|a| a == "ubuntu@192.0.2.10:/home/ubuntu/.env")
+    );
 
     // Solo, logs with filter+err, unknown action -> None
     let params = RemoteActionParams {
@@ -309,7 +402,13 @@ fn remote_ops_scripts_quoting_args_and_status_edge_cases() {
 
     // parse_status_output edge cases
     let err_no_up = parse_status_output(255, "Permission denied (publickey)");
-    assert!(err_no_up.error.as_deref().unwrap().contains("Permission denied"));
+    assert!(
+        err_no_up
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("Permission denied")
+    );
     let err_nonzero = parse_status_output(1, "@@UP up 1 hour\n");
     assert!(err_nonzero.error.is_some());
     let bad_pm2 = parse_status_output(0, "@@UP up 1 hour\n@@PM2 not-json\n");

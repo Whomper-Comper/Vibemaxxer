@@ -265,8 +265,8 @@ impl BotStore {
     pub fn from_json_value(val: Value) -> Result<Self> {
         let ver = val.get("version").and_then(|v| v.as_u64()).unwrap_or(0);
         if (ver == 2 || ver == 3) && val.get("bots").and_then(|v| v.as_array()).is_some() {
-            let mut store: BotStore = serde_json::from_value(val)
-                .context("Failed to deserialize bot panel store")?;
+            let mut store: BotStore =
+                serde_json::from_value(val).context("Failed to deserialize bot panel store")?;
             store.version = 3;
             store.server.sanitize_paths();
             for bot in &mut store.bots {
@@ -731,10 +731,7 @@ impl BotStore {
                 .get("relative_path")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            let runtime_str = entry
-                .get("runtime")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let runtime_str = entry.get("runtime").and_then(|v| v.as_str()).unwrap_or("");
             let archived = entry
                 .get("archived")
                 .and_then(|v| v.as_bool())
@@ -1040,7 +1037,9 @@ pub fn expand_windows_env_vars(raw: &str) -> PathBuf {
     }
     if expanded.starts_with("~/") || expanded.starts_with("~\\") || expanded == "~" {
         if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
-            let rest = expanded.trim_start_matches('~').trim_start_matches(['/', '\\']);
+            let rest = expanded
+                .trim_start_matches('~')
+                .trim_start_matches(['/', '\\']);
             return if rest.is_empty() {
                 PathBuf::from(home)
             } else {
@@ -1294,10 +1293,16 @@ mod tests {
             ]
         });
         let manifest_path = root.join("library.json");
-        fs::write(&manifest_path, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+        fs::write(
+            &manifest_path,
+            serde_json::to_string_pretty(&manifest).unwrap(),
+        )
+        .unwrap();
 
         let mut store = BotStore::default();
-        let count = store.import_from_library_manifest(&manifest_path, root).unwrap();
+        let count = store
+            .import_from_library_manifest(&manifest_path, root)
+            .unwrap();
         assert_eq!(count, 1);
         assert_eq!(store.bots[0].name, "My Discord Bot");
         assert_eq!(store.bots[0].runtime, LocalRuntime::Ant);
@@ -1305,7 +1310,9 @@ mod tests {
 
         // Re-importing is idempotent
         assert_eq!(
-            store.import_from_library_manifest(&manifest_path, root).unwrap(),
+            store
+                .import_from_library_manifest(&manifest_path, root)
+                .unwrap(),
             0
         );
     }
@@ -1325,13 +1332,17 @@ mod tests {
                 "",
             )
             .unwrap();
-        store.switch_bot_target(&id, BotTarget::RemoteOracle).unwrap();
+        store
+            .switch_bot_target(&id, BotTarget::RemoteOracle)
+            .unwrap();
         let b = store.active_bot().unwrap();
         assert_eq!(b.target, BotTarget::RemoteOracle);
         assert_eq!(b.app, "discord-antigravity-bot");
         assert_eq!(b.dir, "/home/opc/bots/discord-antigravity-bot");
 
-        store.switch_bot_target(&id, BotTarget::LocalWindows).unwrap();
+        store
+            .switch_bot_target(&id, BotTarget::LocalWindows)
+            .unwrap();
         let b2 = store.active_bot().unwrap();
         assert_eq!(b2.target, BotTarget::LocalWindows);
         assert_eq!(b2.local_dir, r"C:\Bots\discord-antigravity");

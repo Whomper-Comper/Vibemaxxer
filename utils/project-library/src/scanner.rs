@@ -1,6 +1,4 @@
-use crate::model::{
-    AppEntry, LaunchMode, LaunchProfile, LibraryManifest, RunStats, title_case,
-};
+use crate::model::{AppEntry, LaunchMode, LaunchProfile, LibraryManifest, RunStats, title_case};
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -320,7 +318,10 @@ fn detect_project(group_id: &str, folder_name: &str, dir: &Path) -> AppEntry {
     let cargo_root = if dir.join("Cargo.toml").is_file() {
         Some((dir.join("Cargo.toml"), None))
     } else if dir.join("rust").join("Cargo.toml").is_file() {
-        Some((dir.join("rust").join("Cargo.toml"), Some("rust".to_string())))
+        Some((
+            dir.join("rust").join("Cargo.toml"),
+            Some("rust".to_string()),
+        ))
     } else {
         None
     };

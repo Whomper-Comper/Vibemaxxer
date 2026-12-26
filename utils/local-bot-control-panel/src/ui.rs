@@ -202,11 +202,12 @@ impl BotPanelState {
 
         // First-run convenience: if config has no bots yet, register Discord-Antigravity-MCP and library.json bots.
         if store.bots.is_empty() {
-            let root = library_root
-                .clone()
-                .unwrap_or_else(default_projects_root);
+            let root = library_root.clone().unwrap_or_else(default_projects_root);
             let mut imported = 0usize;
-            if store.ensure_discord_antigravity_mcp(Some(&root)).unwrap_or(false) {
+            if store
+                .ensure_discord_antigravity_mcp(Some(&root))
+                .unwrap_or(false)
+            {
                 imported += 1;
             }
             let manifest = root.join(LIBRARY_MANIFEST_FILE);
@@ -221,9 +222,7 @@ impl BotPanelState {
             }
         }
 
-        let last_config_mtime = fs::metadata(&config_path)
-            .and_then(|m| m.modified())
-            .ok();
+        let last_config_mtime = fs::metadata(&config_path).and_then(|m| m.modified()).ok();
 
         let (bg_tx, bg_rx) = mpsc::channel();
         let initial_path = store
@@ -389,7 +388,14 @@ impl BotPanelState {
 
                     if matches!(
                         action.as_str(),
-                        "start" | "stop" | "restart" | "deploy" | "redeploy" | "solo" | "code" | "setup"
+                        "start"
+                            | "stop"
+                            | "restart"
+                            | "deploy"
+                            | "redeploy"
+                            | "solo"
+                            | "code"
+                            | "setup"
                     ) && self
                         .store
                         .active_bot()
@@ -456,7 +462,10 @@ impl BotPanelState {
                                 explorer::format_bytes(size as u64)
                             );
                             self.exp_status_err = false;
-                            self.push_action_line(format!("✔ Saved {saved_path}"), LogLevel::Success);
+                            self.push_action_line(
+                                format!("✔ Saved {saved_path}"),
+                                LogLevel::Success,
+                            );
                             self.trigger_explorer_list(self.exp_path.clone());
                         }
                         Err(e) => {
@@ -638,7 +647,9 @@ impl BotPanelState {
             Ok(()) => {
                 self.save_store();
                 self.sync_view_to_selected();
-                if self.target_filter == TargetFilter::Local && new_target == BotTarget::RemoteOracle {
+                if self.target_filter == TargetFilter::Local
+                    && new_target == BotTarget::RemoteOracle
+                {
                     self.target_filter = TargetFilter::Remote;
                 } else if self.target_filter == TargetFilter::Remote
                     && new_target == BotTarget::LocalWindows
@@ -848,7 +859,10 @@ impl BotPanelState {
             return;
         }
         self.exp_busy = true;
-        self.exp_status = format!("Loading {}...", if path.is_empty() { "bot folder" } else { &path });
+        self.exp_status = format!(
+            "Loading {}...",
+            if path.is_empty() { "bot folder" } else { &path }
+        );
         self.exp_status_err = false;
         let server = self.store.server.clone();
         let tx = self.bg_tx.clone();
@@ -893,7 +907,8 @@ impl BotPanelState {
         let server = self.store.server.clone();
         let tx = self.bg_tx.clone();
         thread::spawn(move || {
-            let res = explorer::write_file(&server, &bot, &path, &content).map_err(|e| e.to_string());
+            let res =
+                explorer::write_file(&server, &bot, &path, &content).map_err(|e| e.to_string());
             let _ = tx.send(BgEvent::ExplorerSaved(res));
         });
     }
@@ -996,10 +1011,7 @@ impl BotPanelState {
                                 if self.config_dirty {
                                     self.save_store();
                                 }
-                                let rev = self
-                                    .store
-                                    .removal_revision(&bot.id)
-                                    .unwrap_or_default();
+                                let rev = self.store.removal_revision(&bot.id).unwrap_or_default();
                                 let folder = match bot.target {
                                     BotTarget::LocalWindows => bot.local_dir.clone(),
                                     BotTarget::RemoteOracle => bot.dir.clone(),
@@ -1019,7 +1031,9 @@ impl BotPanelState {
                             }
                             if ui
                                 .add_enabled(!self.action_busy, egui::Button::new("IMPORT"))
-                                .on_hover_text("Import bots from library.json or Oracle config.json")
+                                .on_hover_text(
+                                    "Import bots from library.json or Oracle config.json",
+                                )
                                 .clicked()
                             {
                                 self.import_modal = true;
@@ -1049,22 +1063,27 @@ impl BotPanelState {
                             ] {
                                 let active = self.target_filter == flt;
                                 let btn = egui::Button::new(
-                                    RichText::new(lbl)
-                                        .size(10.5)
-                                        .strong()
-                                        .color(if active { TEXT_PRIMARY } else { TEXT_SECONDARY }),
+                                    RichText::new(lbl).size(10.5).strong().color(if active {
+                                        TEXT_PRIMARY
+                                    } else {
+                                        TEXT_SECONDARY
+                                    }),
                                 )
                                 .fill(if active { BG_ACTIVE } else { BG_SURFACE })
                                 .stroke(Stroke::new(
                                     1.0,
-                                    if active { TEXT_PRIMARY } else { BORDER_HAIRLINE },
+                                    if active {
+                                        TEXT_PRIMARY
+                                    } else {
+                                        BORDER_HAIRLINE
+                                    },
                                 ))
                                 .corner_radius(CornerRadius::same(2));
                                 if ui.add(btn).clicked() {
                                     self.target_filter = flt;
                                     // Auto-select first matching bot if current bot doesn't match filter
-                                    let matches_active = self.store.active_bot().is_some_and(|b| {
-                                        match flt {
+                                    let matches_active =
+                                        self.store.active_bot().is_some_and(|b| match flt {
                                             TargetFilter::All => true,
                                             TargetFilter::Local => {
                                                 b.target == BotTarget::LocalWindows
@@ -1072,8 +1091,7 @@ impl BotPanelState {
                                             TargetFilter::Remote => {
                                                 b.target == BotTarget::RemoteOracle
                                             }
-                                        }
-                                    });
+                                        });
                                     if !matches_active
                                         && let Some(first_id) = self
                                             .store
@@ -1168,9 +1186,13 @@ impl BotPanelState {
                                         ui.set_width(ui.available_width());
                                         ui.horizontal(|ui| {
                                             ui.label(
-                                                RichText::new(if is_online { "●" } else { "○" })
-                                                    .size(10.0)
-                                                    .color(dot_color),
+                                                RichText::new(if is_online {
+                                                    "●"
+                                                } else {
+                                                    "○"
+                                                })
+                                                .size(10.0)
+                                                .color(dot_color),
                                             );
                                             ui.add(
                                                 egui::Label::new(
@@ -1238,10 +1260,11 @@ impl BotPanelState {
                                 ] {
                                     let active = cur_target == tgt;
                                     let btn = egui::Button::new(
-                                        RichText::new(lbl)
-                                            .size(10.5)
-                                            .strong()
-                                            .color(if active { col } else { TEXT_MUTED }),
+                                        RichText::new(lbl).size(10.5).strong().color(if active {
+                                            col
+                                        } else {
+                                            TEXT_MUTED
+                                        }),
                                     )
                                     .fill(if active { BG_ACTIVE } else { BG_SURFACE })
                                     .stroke(Stroke::new(
@@ -1311,9 +1334,7 @@ impl BotPanelState {
                                         .changed();
 
                                     ui.label(
-                                        RichText::new("Start Args")
-                                            .size(11.0)
-                                            .color(TEXT_MUTED),
+                                        RichText::new("Start Args").size(11.0).color(TEXT_MUTED),
                                     );
                                     changed |= ui
                                         .add_enabled(
@@ -1340,9 +1361,7 @@ impl BotPanelState {
                                         .changed();
 
                                     ui.label(
-                                        RichText::new("PM2 App Name")
-                                            .size(11.0)
-                                            .color(TEXT_MUTED),
+                                        RichText::new("PM2 App Name").size(11.0).color(TEXT_MUTED),
                                     );
                                     changed |= ui
                                         .add_enabled(
@@ -1518,7 +1537,9 @@ impl BotPanelState {
 
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
-                                    ui.label(RichText::new("SSH User").size(11.0).color(TEXT_MUTED));
+                                    ui.label(
+                                        RichText::new("SSH User").size(11.0).color(TEXT_MUTED),
+                                    );
                                     srv_changed |= ui
                                         .add_enabled(
                                             !self.action_busy,
@@ -1540,7 +1561,9 @@ impl BotPanelState {
                             });
 
                             ui.label(
-                                RichText::new("Private SSH Key File").size(11.0).color(TEXT_MUTED),
+                                RichText::new("Private SSH Key File")
+                                    .size(11.0)
+                                    .color(TEXT_MUTED),
                             );
                             ui.horizontal(|ui| {
                                 srv_changed |= ui
@@ -1592,7 +1615,9 @@ impl BotPanelState {
                                         !self.action_busy && !self.store.server.key.is_empty(),
                                         egui::Button::new("Fix Key Perms"),
                                     )
-                                    .on_hover_text("Runs icacls to fix Windows OpenSSH key permissions")
+                                    .on_hover_text(
+                                        "Runs icacls to fix Windows OpenSSH key permissions",
+                                    )
                                     .clicked()
                                 {
                                     self.trigger_action("fixkey", "Fix SSH Key Permissions");
@@ -1892,7 +1917,10 @@ impl BotPanelState {
                         restarts.to_string(),
                     ),
                     LocalBotStatus::Exited { code, restarts, .. } => (
-                        format!("Exited ({})", code.map(|c| c.to_string()).unwrap_or_else(|| "sig".into())),
+                        format!(
+                            "Exited ({})",
+                            code.map(|c| c.to_string()).unwrap_or_else(|| "sig".into())
+                        ),
                         ACCENT_WARN_TEXT,
                         "-".to_string(),
                         "-".to_string(),
@@ -1937,7 +1965,9 @@ impl BotPanelState {
                     } else {
                         let app = s.apps.iter().find(|a| a.name == bot.app);
                         let (st_txt, st_col) = match app {
-                            Some(a) if a.status == "online" => ("online".to_string(), ACCENT_OK_TEXT),
+                            Some(a) if a.status == "online" => {
+                                ("online".to_string(), ACCENT_OK_TEXT)
+                            }
                             Some(a) => (a.status.clone(), ACCENT_WARN_TEXT),
                             None => ("Not started".to_string(), ACCENT_WARN_TEXT),
                         };
@@ -2000,23 +2030,23 @@ impl BotPanelState {
 
         card_frame(10).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("BOT LIFECYCLE").size(10.5).strong().color(TEXT_MUTED));
+            ui.label(
+                RichText::new("BOT LIFECYCLE")
+                    .size(10.5)
+                    .strong()
+                    .color(TEXT_MUTED),
+            );
             ui.horizontal_wrapped(|ui| {
-                let start_btn = egui::Button::new(
-                    RichText::new("▶ START").strong().color(Color32::WHITE),
-                )
-                .fill(ACCENT_OK);
-                if ui
-                    .add_enabled(!busy && !local_running, start_btn)
-                    .clicked()
-                {
+                let start_btn =
+                    egui::Button::new(RichText::new("▶ START").strong().color(Color32::WHITE))
+                        .fill(ACCENT_OK);
+                if ui.add_enabled(!busy && !local_running, start_btn).clicked() {
                     self.trigger_action("start", "Start Bot");
                 }
 
-                let stop_btn = egui::Button::new(
-                    RichText::new("■ STOP").strong().color(Color32::WHITE),
-                )
-                .fill(ACCENT_STOP);
+                let stop_btn =
+                    egui::Button::new(RichText::new("■ STOP").strong().color(Color32::WHITE))
+                        .fill(ACCENT_STOP);
                 if ui
                     .add_enabled(!busy && (!is_local || local_running), stop_btn)
                     .clicked()
@@ -2024,7 +2054,10 @@ impl BotPanelState {
                     self.trigger_action("stop", "Stop Bot");
                 }
 
-                if ui.add_enabled(!busy, egui::Button::new("↻ RESTART")).clicked() {
+                if ui
+                    .add_enabled(!busy, egui::Button::new("↻ RESTART"))
+                    .clicked()
+                {
                     self.trigger_action("restart", "Restart Bot");
                 }
                 if ui
@@ -2033,13 +2066,22 @@ impl BotPanelState {
                 {
                     self.trigger_action("solo", "Stop Others & Start");
                 }
-                if !is_local && ui.add_enabled(!busy, egui::Button::new("PM2 STATUS")).clicked() {
+                if !is_local
+                    && ui
+                        .add_enabled(!busy, egui::Button::new("PM2 STATUS"))
+                        .clicked()
+                {
                     self.trigger_action("status", "PM2 Status");
                 }
             });
 
             ui.add_space(6.0);
-            ui.label(RichText::new("DEPLOY & ENV").size(10.5).strong().color(TEXT_MUTED));
+            ui.label(
+                RichText::new("DEPLOY & ENV")
+                    .size(10.5)
+                    .strong()
+                    .color(TEXT_MUTED),
+            );
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(!busy, egui::Button::new("PULL & DEPLOY"))
@@ -2083,14 +2125,23 @@ impl BotPanelState {
 
             if !is_local {
                 ui.add_space(6.0);
-                ui.label(RichText::new("REMOTE PM2 LOGS").size(10.5).strong().color(TEXT_MUTED));
+                ui.label(
+                    RichText::new("REMOTE PM2 LOGS")
+                        .size(10.5)
+                        .strong()
+                        .color(TEXT_MUTED),
+                );
                 ui.horizontal_wrapped(|ui| {
                     egui::ComboBox::from_id_salt("remote_log_lines")
                         .selected_text(format!("{} lines", self.remote_log_lines))
                         .width(92.0)
                         .show_ui(ui, |ui| {
                             for n in [100u32, 200, 500, 1000, 3000] {
-                                ui.selectable_value(&mut self.remote_log_lines, n, format!("{n} lines"));
+                                ui.selectable_value(
+                                    &mut self.remote_log_lines,
+                                    n,
+                                    format!("{n} lines"),
+                                );
                             }
                         });
                     ui.add(
@@ -2099,10 +2150,16 @@ impl BotPanelState {
                             .hint_text("Filter remote log text"),
                     );
                     ui.checkbox(&mut self.remote_log_err_only, "Errors only");
-                    if ui.add_enabled(!busy, egui::Button::new("FETCH LOGS")).clicked() {
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("FETCH LOGS"))
+                        .clicked()
+                    {
                         self.trigger_action("logs", "Fetch PM2 Logs");
                     }
-                    if ui.add_enabled(!busy, egui::Button::new("FOLLOW LIVE")).clicked() {
+                    if ui
+                        .add_enabled(!busy, egui::Button::new("FOLLOW LIVE"))
+                        .clicked()
+                    {
                         self.trigger_action("follow", "Follow Live Logs");
                     }
                     if ui
@@ -2630,7 +2687,10 @@ impl BotPanelState {
                     }),
             );
             if ui
-                .add_enabled(!busy && !self.custom_cmd.trim().is_empty(), egui::Button::new("RUN CMD"))
+                .add_enabled(
+                    !busy && !self.custom_cmd.trim().is_empty(),
+                    egui::Button::new("RUN CMD"),
+                )
                 .clicked()
                 || (cmd_resp.lost_focus()
                     && ui.input(|i| i.key_pressed(egui::Key::Enter))
@@ -2654,10 +2714,11 @@ impl BotPanelState {
                     ] {
                         let active = self.console_mode == mode;
                         let btn = egui::Button::new(
-                            RichText::new(label)
-                                .size(10.5)
-                                .strong()
-                                .color(if active { TEXT_PRIMARY } else { TEXT_MUTED }),
+                            RichText::new(label).size(10.5).strong().color(if active {
+                                TEXT_PRIMARY
+                            } else {
+                                TEXT_MUTED
+                            }),
                         )
                         .fill(if active { BG_ACTIVE } else { BG_SURFACE });
                         if ui.add(btn).clicked() {
@@ -2757,13 +2818,13 @@ impl BotPanelState {
     }
 
     fn visible_console_lines(&self, bot: &BotProfile, unfiltered: bool) -> Vec<OutputLine> {
-        let source: Vec<OutputLine> =
-            if bot.target == BotTarget::LocalWindows && self.console_mode == ConsoleMode::BotLiveLogs
-            {
-                self.local_mgr.copy_logs(&bot.id)
-            } else {
-                self.action_output.iter().cloned().collect()
-            };
+        let source: Vec<OutputLine> = if bot.target == BotTarget::LocalWindows
+            && self.console_mode == ConsoleMode::BotLiveLogs
+        {
+            self.local_mgr.copy_logs(&bot.id)
+        } else {
+            self.action_output.iter().cloned().collect()
+        };
         if unfiltered {
             return source;
         }
@@ -3154,7 +3215,12 @@ impl BotPanelState {
                             .color(ACCENT_ERR),
                     );
                 } else {
-                    ui.label(RichText::new(&m.target_path).monospace().size(11.0).color(TEXT_MUTED));
+                    ui.label(
+                        RichText::new(&m.target_path)
+                            .monospace()
+                            .size(11.0)
+                            .color(TEXT_MUTED),
+                    );
                     ui.text_edit_singleline(&mut m.input);
                 }
                 if let Some(err) = &m.error {

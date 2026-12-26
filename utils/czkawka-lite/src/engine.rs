@@ -64,7 +64,15 @@ pub fn find_duplicates(
     let mut stack: Vec<PathBuf> = roots.into_iter().rev().collect();
     let mut last_emit = Instant::now();
 
-    emit_progress(progress, ScanStage::Walking, 0, 0, 0, 0, "Walking directories...");
+    emit_progress(
+        progress,
+        ScanStage::Walking,
+        0,
+        0,
+        0,
+        0,
+        "Walking directories...",
+    );
 
     while let Some(dir) = stack.pop() {
         if cancel.load(Ordering::Relaxed) {
@@ -75,10 +83,7 @@ pub fn find_duplicates(
         let entries = match fs::read_dir(&dir) {
             Ok(rd) => rd,
             Err(e) => {
-                output
-                    .stats
-                    .errors
-                    .push(format!("{}: {e}", dir.display()));
+                output.stats.errors.push(format!("{}: {e}", dir.display()));
                 continue;
             }
         };
@@ -161,7 +166,15 @@ pub fn find_duplicates(
     by_size.retain(|_, list| list.len() >= 2);
     if by_size.is_empty() {
         output.stats.duration_ms = started.elapsed().as_millis() as u64;
-        emit_progress(progress, ScanStage::Done, 0, 0, 0, 0, "No duplicates found.");
+        emit_progress(
+            progress,
+            ScanStage::Done,
+            0,
+            0,
+            0,
+            0,
+            "No duplicates found.",
+        );
         return output;
     }
 
@@ -191,7 +204,15 @@ pub fn find_duplicates(
     }
     if by_size.is_empty() {
         output.stats.duration_ms = started.elapsed().as_millis() as u64;
-        emit_progress(progress, ScanStage::Done, 0, 0, 0, 0, "No duplicates found.");
+        emit_progress(
+            progress,
+            ScanStage::Done,
+            0,
+            0,
+            0,
+            0,
+            "No duplicates found.",
+        );
         return output;
     }
 
@@ -268,7 +289,15 @@ pub fn find_duplicates(
 
     if by_prehash.is_empty() {
         output.stats.duration_ms = started.elapsed().as_millis() as u64;
-        emit_progress(progress, ScanStage::Done, 0, 0, 0, 0, "No duplicates found.");
+        emit_progress(
+            progress,
+            ScanStage::Done,
+            0,
+            0,
+            0,
+            0,
+            "No duplicates found.",
+        );
         return output;
     }
 
@@ -419,7 +448,8 @@ fn filter_hard_links(records: Vec<FileRecord>) -> Vec<FileRecord> {
     let mut seen_ids: HashSet<u128> = HashSet::with_capacity(records.len());
     let mut out = Vec::with_capacity(records.len());
     for rec in records {
-        if let Ok(file_id::FileId::HighRes { file_id, .. }) = file_id::get_high_res_file_id(&rec.path)
+        if let Ok(file_id::FileId::HighRes { file_id, .. }) =
+            file_id::get_high_res_file_id(&rec.path)
             && !seen_ids.insert(file_id)
         {
             continue;

@@ -125,8 +125,8 @@ fn find_example_file(dir: &Path) -> Option<PathBuf> {
 }
 
 fn parse_env_keys(path: &Path) -> Result<ParsedEnvKeys> {
-    let raw = fs::read_to_string(path)
-        .with_context(|| format!("Failed to read {}", path.display()))?;
+    let raw =
+        fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
     let mut parsed = ParsedEnvKeys::default();
     let mut seen = BTreeSet::new();
 

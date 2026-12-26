@@ -117,7 +117,10 @@ fn manifest_validation_catches_invalid_entries_and_ensure_group_orders_before_ar
     assert!(errs.iter().any(|e| e.contains("Duplicate entry id")));
     assert!(errs.iter().any(|e| e.contains("does not exist")));
     assert!(errs.iter().any(|e| e.contains("out of bounds")));
-    assert!(errs.iter().any(|e| e.contains("requires a non-empty command")));
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("requires a non-empty command"))
+    );
     assert!(errs.iter().any(|e| e.contains("unsafe cwd_subpath")));
 
     // OpenFolder profile with empty command + missing=true entry should be valid
@@ -125,7 +128,10 @@ fn manifest_validation_catches_invalid_entries_and_ensure_group_orders_before_ar
     let mut open_entry = sample_entry("tools/ghost", "tools", r"tools\ghost");
     open_entry.missing = true;
     open_entry.profiles = vec![LaunchProfile::default()];
-    assert_eq!(open_entry.active_profile().unwrap().mode, LaunchMode::OpenFolder);
+    assert_eq!(
+        open_entry.active_profile().unwrap().mode,
+        LaunchMode::OpenFolder
+    );
     assert_eq!(
         open_entry.resolve_cwd(root, &LaunchProfile::default()),
         root.join(r"tools\ghost")
@@ -168,7 +174,11 @@ fn scanner_discovers_preserves_custom_and_prunes() {
 
     let launcher_dir = root.join("launcher");
     fs::create_dir_all(&launcher_dir).unwrap();
-    fs::write(launcher_dir.join("Cargo.toml"), "[package]\nname=\"launcher\"\n").unwrap();
+    fs::write(
+        launcher_dir.join("Cargo.toml"),
+        "[package]\nname=\"launcher\"\n",
+    )
+    .unwrap();
 
     let mut manifest = LibraryManifest::default();
     manifest.settings.root_dir = root.to_string_lossy().to_string();
@@ -188,7 +198,12 @@ fn scanner_discovers_preserves_custom_and_prunes() {
         next_entry.profiles[0].url.as_deref(),
         Some("http://localhost:3000")
     );
-    assert!(!manifest.entries.iter().any(|e| e.id.contains("ignored-helper")));
+    assert!(
+        !manifest
+            .entries
+            .iter()
+            .any(|e| e.id.contains("ignored-helper"))
+    );
     assert!(!manifest.entries.iter().any(|e| e.id.contains("launcher")));
 
     // Customize profile & pin, then re-sync to ensure custom metadata is preserved
@@ -232,7 +247,12 @@ fn scanner_discovers_preserves_custom_and_prunes() {
     )
     .unwrap();
     assert_eq!(r4.pruned, vec!["web-apps/my-next-app".to_string()]);
-    assert!(!manifest.entries.iter().any(|e| e.id == "web-apps/my-next-app"));
+    assert!(
+        !manifest
+            .entries
+            .iter()
+            .any(|e| e.id == "web-apps/my-next-app")
+    );
 }
 
 #[test]
@@ -258,7 +278,11 @@ fn scanner_detects_ant_python_extension_gradle_ps1_archive_and_readme() {
     // 2. Python project with local .venv
     let py_proj = root.join("ai").join("py-trainer");
     fs::create_dir_all(py_proj.join(".venv").join("Scripts")).unwrap();
-    fs::write(py_proj.join(".venv").join("Scripts").join("python.exe"), b"").unwrap();
+    fs::write(
+        py_proj.join(".venv").join("Scripts").join("python.exe"),
+        b"",
+    )
+    .unwrap();
     fs::write(py_proj.join("app.py"), "print('hi')\n").unwrap();
 
     // 3. Browser extension
@@ -290,30 +314,57 @@ fn scanner_detects_ant_python_extension_gradle_ps1_archive_and_readme() {
     let report = sync_library(&mut manifest, SyncOptions::default()).unwrap();
     assert_eq!(report.added.len(), 6);
 
-    let ant = manifest.entries.iter().find(|e| e.id == "web-apps/ant-vite").unwrap();
+    let ant = manifest
+        .entries
+        .iter()
+        .find(|e| e.id == "web-apps/ant-vite")
+        .unwrap();
     assert_eq!(ant.runtime, "ANT");
     assert_eq!(ant.profiles[0].command, "ant");
-    assert_eq!(ant.profiles[0].url.as_deref(), Some("http://localhost:5173"));
+    assert_eq!(
+        ant.profiles[0].url.as_deref(),
+        Some("http://localhost:5173")
+    );
     assert!(ant.description.contains("ANT Vite dashboard"));
 
-    let py = manifest.entries.iter().find(|e| e.id == "ai/py-trainer").unwrap();
+    let py = manifest
+        .entries
+        .iter()
+        .find(|e| e.id == "ai/py-trainer")
+        .unwrap();
     assert_eq!(py.runtime, "Python");
     assert_eq!(py.profiles[0].command, r".venv\Scripts\python.exe");
     assert_eq!(py.profiles[0].args, vec!["app.py"]);
 
-    let ext = manifest.entries.iter().find(|e| e.id == "tools/my-ext").unwrap();
+    let ext = manifest
+        .entries
+        .iter()
+        .find(|e| e.id == "tools/my-ext")
+        .unwrap();
     assert_eq!(ext.runtime, "Browser Extension");
     assert_eq!(ext.name, "Cool Ext");
     assert_eq!(ext.description, "Helps with browsing");
 
-    let java = manifest.entries.iter().find(|e| e.id == "games/mc-mod").unwrap();
+    let java = manifest
+        .entries
+        .iter()
+        .find(|e| e.id == "games/mc-mod")
+        .unwrap();
     assert_eq!(java.runtime, "Gradle / Java");
     assert_eq!(java.profiles[0].command, "cmd.exe");
 
-    let ps = manifest.entries.iter().find(|e| e.id == "tools/gui-srv").unwrap();
+    let ps = manifest
+        .entries
+        .iter()
+        .find(|e| e.id == "tools/gui-srv")
+        .unwrap();
     assert_eq!(ps.profiles[0].url.as_deref(), Some("http://127.0.0.1:8765"));
 
-    let arch = manifest.entries.iter().find(|e| e.id == "archive/old-app").unwrap();
+    let arch = manifest
+        .entries
+        .iter()
+        .find(|e| e.id == "archive/old-app")
+        .unwrap();
     assert!(arch.archived);
     assert_eq!(arch.profiles.len(), 2);
     assert_eq!(arch.profiles[0].mode, LaunchMode::GuiWindow);
@@ -334,7 +385,11 @@ fn read_git_branch_handles_branch_detached_and_worktree() {
     // Standard .git directory with branch ref
     let repo_a = root.join("repo-a");
     fs::create_dir_all(repo_a.join(".git")).unwrap();
-    fs::write(repo_a.join(".git").join("HEAD"), "ref: refs/heads/feat/tests\n").unwrap();
+    fs::write(
+        repo_a.join(".git").join("HEAD"),
+        "ref: refs/heads/feat/tests\n",
+    )
+    .unwrap();
     assert_eq!(read_git_branch(&repo_a).as_deref(), Some("feat/tests"));
 
     // Detached HEAD SHA

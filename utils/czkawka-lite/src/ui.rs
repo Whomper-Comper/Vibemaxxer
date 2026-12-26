@@ -234,7 +234,9 @@ impl DuplicateCheckerApp {
                     .files
                     .iter()
                     .enumerate()
-                    .max_by_key(|(_, f)| (f.modified_unix, std::cmp::Reverse(f.path.as_os_str().len())))
+                    .max_by_key(|(_, f)| {
+                        (f.modified_unix, std::cmp::Reverse(f.path.as_os_str().len()))
+                    })
                     .map(|(i, _)| i)
                     .unwrap_or(0),
                 KeepRule::ShortestPath => group
@@ -259,9 +261,8 @@ impl DuplicateCheckerApp {
         };
         self.selected.clear();
         let q = self.filter_text.trim().to_ascii_lowercase();
-        let matches_q = |p: &Path| {
-            q.is_empty() || p.to_string_lossy().to_ascii_lowercase().contains(&q)
-        };
+        let matches_q =
+            |p: &Path| q.is_empty() || p.to_string_lossy().to_ascii_lowercase().contains(&q);
         match out.mode {
             ScanMode::EmptyFolders => {
                 for p in &out.empty_folders {
@@ -430,7 +431,11 @@ impl DuplicateCheckerApp {
                         .fill(if active { BG_ACTIVE } else { BG_SURFACE })
                         .stroke(Stroke::new(
                             1.0,
-                            if active { BORDER_FOCUS } else { BORDER_HAIRLINE },
+                            if active {
+                                BORDER_FOCUS
+                            } else {
+                                BORDER_HAIRLINE
+                            },
                         ));
                         if ui.add_enabled(!scanning, btn).clicked() && self.mode != mode {
                             self.mode = mode;
@@ -442,7 +447,9 @@ impl DuplicateCheckerApp {
 
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                         let export_btn = egui::Button::new(
-                            RichText::new("EXPORT JSON").size(11.0).color(TEXT_SECONDARY),
+                            RichText::new("EXPORT JSON")
+                                .size(11.0)
+                                .color(TEXT_SECONDARY),
                         );
                         if ui
                             .add_enabled(self.output.is_some() && !scanning, export_btn)
@@ -453,7 +460,10 @@ impl DuplicateCheckerApp {
 
                         if scanning {
                             let stop_btn = egui::Button::new(
-                                RichText::new("■ STOP").size(11.5).strong().color(Color32::WHITE),
+                                RichText::new("■ STOP")
+                                    .size(11.5)
+                                    .strong()
+                                    .color(Color32::WHITE),
                             )
                             .fill(ACCENT_DEL);
                             if ui.add(stop_btn).clicked() {
@@ -461,7 +471,10 @@ impl DuplicateCheckerApp {
                             }
                         } else {
                             let scan_btn = egui::Button::new(
-                                RichText::new("▶ SCAN").size(11.5).strong().color(Color32::WHITE),
+                                RichText::new("▶ SCAN")
+                                    .size(11.5)
+                                    .strong()
+                                    .color(Color32::WHITE),
                             )
                             .fill(ACCENT_SCAN);
                             if ui.add(scan_btn).clicked() {
@@ -514,7 +527,9 @@ impl DuplicateCheckerApp {
                             .color(TEXT_SECONDARY),
                     );
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add_enabled(!scanning, egui::Button::new("+ ADD")).clicked()
+                        if ui
+                            .add_enabled(!scanning, egui::Button::new("+ ADD"))
+                            .clicked()
                             && let Some(folder) = rfd::FileDialog::new().pick_folder()
                         {
                             if !self.config.dirs.contains(&folder) {
@@ -557,25 +572,29 @@ impl DuplicateCheckerApp {
                     .show(ui, |ui| {
                         if self.config.dirs.is_empty() {
                             ui.label(
-                                RichText::new("No folders added.").size(11.5).color(TEXT_MUTED),
+                                RichText::new("No folders added.")
+                                    .size(11.5)
+                                    .color(TEXT_MUTED),
                             );
                         }
                         for (idx, dir) in self.config.dirs.iter().enumerate() {
-                            card_frame(10).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.add_enabled(
-                                        !scanning,
-                                        egui::Button::new(RichText::new("×").size(11.0)),
-                                    )
-                                    .clicked()
-                                    .then(|| remove_idx = Some(idx));
-                                    ui.label(
-                                        RichText::new(dir.to_string_lossy().as_ref())
-                                            .size(11.0)
-                                            .color(TEXT_PRIMARY),
-                                    );
+                            card_frame(10)
+                                .inner_margin(egui::Margin::symmetric(8, 5))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.add_enabled(
+                                            !scanning,
+                                            egui::Button::new(RichText::new("×").size(11.0)),
+                                        )
+                                        .clicked()
+                                        .then(|| remove_idx = Some(idx));
+                                        ui.label(
+                                            RichText::new(dir.to_string_lossy().as_ref())
+                                                .size(11.0)
+                                                .color(TEXT_PRIMARY),
+                                        );
+                                    });
                                 });
-                            });
                         }
                     });
                 if let Some(idx) = remove_idx {
@@ -594,7 +613,11 @@ impl DuplicateCheckerApp {
                 );
                 if self.mode == ScanMode::Duplicates {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Min size (KiB):").size(11.5).color(TEXT_SECONDARY));
+                        ui.label(
+                            RichText::new("Min size (KiB):")
+                                .size(11.5)
+                                .color(TEXT_SECONDARY),
+                        );
                         ui.add_enabled(
                             !scanning,
                             egui::TextEdit::singleline(&mut self.min_size_kib_text)
@@ -602,9 +625,17 @@ impl DuplicateCheckerApp {
                         );
                     });
                     ui.horizontal(|ui| {
-                        for (lbl, kib) in [("1B", "0.001"), ("8K", "8"), ("1M", "1024"), ("10M", "10240")] {
+                        for (lbl, kib) in [
+                            ("1B", "0.001"),
+                            ("8K", "8"),
+                            ("1M", "1024"),
+                            ("10M", "10240"),
+                        ] {
                             if ui
-                                .add_enabled(!scanning, egui::Button::new(RichText::new(lbl).size(10.0)))
+                                .add_enabled(
+                                    !scanning,
+                                    egui::Button::new(RichText::new(lbl).size(10.0)),
+                                )
                                 .clicked()
                             {
                                 self.min_size_kib_text = kib.to_string();
@@ -613,7 +644,11 @@ impl DuplicateCheckerApp {
                     });
                 }
 
-                ui.label(RichText::new("Exclude (comma-separated):").size(11.0).color(TEXT_SECONDARY));
+                ui.label(
+                    RichText::new("Exclude (comma-separated):")
+                        .size(11.0)
+                        .color(TEXT_SECONDARY),
+                );
                 ui.add_enabled(
                     !scanning,
                     egui::TextEdit::singleline(&mut self.excludes_csv)
@@ -666,7 +701,11 @@ impl DuplicateCheckerApp {
                         ui.set_width(ui.available_width());
                         stat_row(ui, "Files scanned", &out.stats.files_visited.to_string());
                         stat_row(ui, "Dirs walked", &out.stats.dirs_visited.to_string());
-                        stat_row(ui, "Hardlinks skipped", &out.stats.skipped_hardlinks.to_string());
+                        stat_row(
+                            ui,
+                            "Hardlinks skipped",
+                            &out.stats.skipped_hardlinks.to_string(),
+                        );
                         stat_row(ui, "Excluded", &out.stats.skipped_excluded.to_string());
                         stat_row(ui, "Safe-guarded", &out.stats.skipped_protected.to_string());
                         stat_row(
@@ -676,11 +715,7 @@ impl DuplicateCheckerApp {
                         );
                         if out.mode == ScanMode::Duplicates {
                             stat_row(ui, "Duplicate groups", &out.groups.len().to_string());
-                            stat_row(
-                                ui,
-                                "Reclaimable",
-                                &format_bytes(out.total_wasted_bytes()),
-                            );
+                            stat_row(ui, "Reclaimable", &format_bytes(out.total_wasted_bytes()));
                         }
                     });
                 }
@@ -744,9 +779,12 @@ impl DuplicateCheckerApp {
                     .auto_shrink([false, false])
                     .show(ui, |ui| match out.mode {
                         ScanMode::Duplicates => self.draw_duplicates_list(ui, &out, &q),
-                        ScanMode::EmptyFolders => {
-                            self.draw_path_list(ui, &out.empty_folders, &q, "No empty folders found.")
-                        }
+                        ScanMode::EmptyFolders => self.draw_path_list(
+                            ui,
+                            &out.empty_folders,
+                            &q,
+                            "No empty folders found.",
+                        ),
                         ScanMode::EmptyFiles => {
                             self.draw_record_list(ui, &out.empty_files, &q, "No empty files found.")
                         }
@@ -817,9 +855,12 @@ impl DuplicateCheckerApp {
                         );
                     } else if checked_in_group > 0 {
                         ui.label(
-                            RichText::new(format!("{checked_in_group}/{} selected", group.files.len()))
-                                .size(10.5)
-                                .color(ACCENT_SYS),
+                            RichText::new(format!(
+                                "{checked_in_group}/{} selected",
+                                group.files.len()
+                            ))
+                            .size(10.5)
+                            .color(ACCENT_SYS),
                         );
                     }
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
@@ -954,16 +995,18 @@ impl DuplicateCheckerApp {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if let Some((msg, is_err, _)) = &self.banner {
-                        ui.label(
-                            RichText::new(msg)
-                                .size(11.5)
-                                .color(if *is_err { ACCENT_ERR } else { TEXT_SECONDARY }),
-                        );
+                        ui.label(RichText::new(msg).size(11.5).color(if *is_err {
+                            ACCENT_ERR
+                        } else {
+                            TEXT_SECONDARY
+                        }));
                     } else {
                         ui.label(
-                            RichText::new("Safe default: moves deleted items to Windows Recycle Bin.")
-                                .size(11.5)
-                                .color(TEXT_MUTED),
+                            RichText::new(
+                                "Safe default: moves deleted items to Windows Recycle Bin.",
+                            )
+                            .size(11.5)
+                            .color(TEXT_MUTED),
                         );
                     }
 
@@ -971,11 +1014,14 @@ impl DuplicateCheckerApp {
                         let sel_count = self.selected.len();
                         let sel_bytes = self.selected_bytes();
 
-                        let perm_btn = egui::Button::new(
-                            RichText::new("PERMANENT DELETE")
-                                .size(11.0)
-                                .color(if sel_count > 0 { ACCENT_ERR } else { TEXT_MUTED }),
-                        );
+                        let perm_btn =
+                            egui::Button::new(RichText::new("PERMANENT DELETE").size(11.0).color(
+                                if sel_count > 0 {
+                                    ACCENT_ERR
+                                } else {
+                                    TEXT_MUTED
+                                },
+                            ));
                         if ui.add_enabled(sel_count > 0, perm_btn).clicked() {
                             self.request_delete(DeleteAction::Permanent);
                         }
@@ -989,7 +1035,11 @@ impl DuplicateCheckerApp {
                             .strong()
                             .color(Color32::WHITE),
                         )
-                        .fill(if sel_count > 0 { ACCENT_DEL } else { BG_SURFACE });
+                        .fill(if sel_count > 0 {
+                            ACCENT_DEL
+                        } else {
+                            BG_SURFACE
+                        });
                         if ui.add_enabled(sel_count > 0, bin_btn).clicked() {
                             self.request_delete(DeleteAction::RecycleBin);
                         }
@@ -1035,10 +1085,9 @@ impl DuplicateCheckerApp {
                 ui.add_space(8.0);
 
                 ui.horizontal(|ui| {
-                    let confirm_btn = egui::Button::new(
-                        RichText::new("Confirm Delete").color(Color32::WHITE),
-                    )
-                    .fill(ACCENT_DEL);
+                    let confirm_btn =
+                        egui::Button::new(RichText::new("Confirm Delete").color(Color32::WHITE))
+                            .fill(ACCENT_DEL);
                     if ui.add(confirm_btn).clicked() {
                         self.perform_delete(modal.action);
                         close = true;
@@ -1087,7 +1136,12 @@ fn stat_row(ui: &mut egui::Ui, label: &str, value: &str) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(label).size(11.0).color(TEXT_SECONDARY));
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-            ui.label(RichText::new(value).monospace().size(11.0).color(TEXT_PRIMARY));
+            ui.label(
+                RichText::new(value)
+                    .monospace()
+                    .size(11.0)
+                    .color(TEXT_PRIMARY),
+            );
         });
     });
 }

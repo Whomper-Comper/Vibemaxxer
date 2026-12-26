@@ -1,4 +1,3 @@
-use toolkit_core::paths::strip_verbatim;
 use crate::trail::git_scan::collect_git_trail;
 use crate::trail::model::{ActivePort, TrailReport};
 use crate::trail::triage::triage_untracked;
@@ -7,6 +6,7 @@ use magnetar::library::{default_library_json, load_library_hints};
 use magnetar::ports::tcp::list_listening_ports;
 use std::fs;
 use std::path::Path;
+use toolkit_core::paths::strip_verbatim;
 
 pub fn collect_trail(root: &Path, include_ports: bool) -> Result<TrailReport> {
     let abs_root = strip_verbatim(
@@ -144,7 +144,10 @@ pub fn render_handoff_markdown(trail: &TrailReport) -> String {
     if !trail.markers.is_empty() {
         out.push("## Open Breadcrumbs (`TODO` / `FIXME`)".to_string());
         for m in &trail.markers {
-            out.push(format!("- `{}:{}` `[{}]` {}", m.path, m.line, m.tag, m.text));
+            out.push(format!(
+                "- `{}:{}` `[{}]` {}",
+                m.path, m.line, m.tag, m.text
+            ));
         }
         out.push(String::new());
     }
@@ -193,7 +196,10 @@ pub fn render_handoff_markdown(trail: &TrailReport) -> String {
                 item.path, item.abs_path, item.human
             ));
             out.push(format!("  - **What it is**: {}", item.what_it_is));
-            out.push(format!("  - **Why it looks obsolete**: {}", item.why_obsolete));
+            out.push(format!(
+                "  - **Why it looks obsolete**: {}",
+                item.why_obsolete
+            ));
             out.push(format!(
                 "  - **Why I didn't delete it (risk)**: {}",
                 item.risk_note

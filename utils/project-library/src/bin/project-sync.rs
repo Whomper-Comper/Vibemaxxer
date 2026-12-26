@@ -1,8 +1,10 @@
-use project_library::model::{LaunchMode, LaunchProfile, LibraryManifest, resolve_root_and_manifest};
-use project_library::relocate::relocate;
-use project_library::scanner::{SyncOptions, sync_library};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
+use project_library::model::{
+    LaunchMode, LaunchProfile, LibraryManifest, resolve_root_and_manifest,
+};
+use project_library::relocate::relocate;
+use project_library::scanner::{SyncOptions, sync_library};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -210,7 +212,9 @@ fn main() -> Result<()> {
                 .entries
                 .iter_mut()
                 .find(|e| e.id == id)
-                .with_context(|| format!("Entry '{id}' not found in {}", manifest_path.display()))?;
+                .with_context(|| {
+                    format!("Entry '{id}' not found in {}", manifest_path.display())
+                })?;
 
             let profile = LaunchProfile {
                 name: name.clone(),

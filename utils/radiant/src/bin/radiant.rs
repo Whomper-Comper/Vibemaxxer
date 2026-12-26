@@ -1,6 +1,5 @@
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
-use toolkit_core::paths::strip_verbatim;
 use radiant::map::git::collect_diff_report;
 use radiant::map::model::MapOptions;
 use radiant::map::render::{render_diff_md, render_map_md};
@@ -11,6 +10,7 @@ use radiant::watch::scan::watch_repos;
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use toolkit_core::paths::strip_verbatim;
 
 #[derive(Parser)]
 #[command(

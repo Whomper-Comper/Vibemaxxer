@@ -148,13 +148,8 @@ impl ProcessManager {
                             &id,
                             format!("[launcher] Process exited (code: {:?})", code),
                         );
-                        self.statuses.insert(
-                            id,
-                            ProcessStatus::Exited {
-                                code,
-                                finished_at,
-                            },
-                        );
+                        self.statuses
+                            .insert(id, ProcessStatus::Exited { code, finished_at });
                     }
                     Err(err) => {
                         self.push_system_log(&id, format!("[launcher] Wait error: {err}"));
@@ -232,13 +227,9 @@ impl ProcessManager {
             LaunchMode::OpenFolder => unreachable!(),
         }
 
-        let mut child = cmd.spawn().with_context(|| {
-            format!(
-                "Failed to spawn '{}' in {}",
-                resolved_cmd,
-                cwd.display()
-            )
-        })?;
+        let mut child = cmd
+            .spawn()
+            .with_context(|| format!("Failed to spawn '{}' in {}", resolved_cmd, cwd.display()))?;
         let pid = child.id();
 
         let job = match create_kill_on_close_job() {

@@ -13,9 +13,7 @@ use tesla::hygiene::run_hygiene;
 use tesla::logs::{RollOptions, roll_log, summarize_stats};
 use tesla::model::{RunMode, RunReport};
 use tesla::report::{render_detect_human, render_human_report, render_json};
-use tesla::runner::{
-    DEFAULT_MAX_TAIL_BYTES, DEFAULT_MAX_TAIL_LINES, RunOptions, execute_checks,
-};
+use tesla::runner::{DEFAULT_MAX_TAIL_BYTES, DEFAULT_MAX_TAIL_LINES, RunOptions, execute_checks};
 
 #[derive(Parser, Debug)]
 #[command(

@@ -2,15 +2,15 @@
 
 use eframe::egui::{self, Color32, CornerRadius, Shadow, Stroke, Theme, Visuals};
 
-pub const BG_CANVAS: Color32 = Color32::from_rgb(7, 7, 8);       // #070708
-pub const BG_PANEL: Color32 = Color32::from_rgb(17, 17, 20);     // #111114
-pub const BG_SURFACE: Color32 = Color32::from_rgb(21, 21, 26);   // #15151a
-pub const BG_HOVER: Color32 = Color32::from_rgb(28, 28, 34);     // #1c1c22
-pub const BG_ACTIVE: Color32 = Color32::from_rgb(32, 32, 40);    // #202028
+pub const BG_CANVAS: Color32 = Color32::from_rgb(7, 7, 8); // #070708
+pub const BG_PANEL: Color32 = Color32::from_rgb(17, 17, 20); // #111114
+pub const BG_SURFACE: Color32 = Color32::from_rgb(21, 21, 26); // #15151a
+pub const BG_HOVER: Color32 = Color32::from_rgb(28, 28, 34); // #1c1c22
+pub const BG_ACTIVE: Color32 = Color32::from_rgb(32, 32, 40); // #202028
 
 pub const BORDER_HAIRLINE: Color32 = Color32::from_rgb(27, 27, 32); // #1b1b20
-pub const BORDER_CONTROL: Color32 = Color32::from_rgb(42, 42, 51);  // #2a2a33
-pub const BORDER_FOCUS: Color32 = Color32::from_rgb(90, 90, 110);   // #5a5a6e
+pub const BORDER_CONTROL: Color32 = Color32::from_rgb(42, 42, 51); // #2a2a33
+pub const BORDER_FOCUS: Color32 = Color32::from_rgb(90, 90, 110); // #5a5a6e
 
 pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(240, 240, 244);
 pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(154, 154, 166);

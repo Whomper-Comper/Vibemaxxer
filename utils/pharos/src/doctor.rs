@@ -34,9 +34,8 @@ pub fn run_doctor(
 
     let (git_email_noreply, git_email_status) = check_git_email(&abs_root);
     if !git_email_noreply {
-        warnings.push(
-            "Repo git user.email is not a @users.noreply.github.com address.".to_string(),
-        );
+        warnings
+            .push("Repo git user.email is not a @users.noreply.github.com address.".to_string());
     }
 
     let mcp_checks: Vec<McpCheck> = agents
@@ -61,9 +60,7 @@ pub fn run_doctor(
     }
 
     let mut venv_roots = vec![abs_root.clone()];
-    if scan_library
-        && let Some(lib_paths) = load_library_project_paths()
-    {
+    if scan_library && let Some(lib_paths) = load_library_project_paths() {
         venv_roots.extend(lib_paths);
     }
     let mut venv_checks = Vec::new();
@@ -192,8 +189,12 @@ fn probe_firefox() -> ToolProbe {
 }
 
 fn probe_tesla(repo_root: &Path) -> ToolProbe {
-    let home_utils = std::env::var_os("USERPROFILE")
-        .map(|h| PathBuf::from(h).join("Downloads").join("Vibecode-QOL").join("utils"));
+    let home_utils = std::env::var_os("USERPROFILE").map(|h| {
+        PathBuf::from(h)
+            .join("Downloads")
+            .join("Vibecode-QOL")
+            .join("utils")
+    });
     let mut candidates = Vec::new();
     for utils in std::iter::once(repo_root.join("utils")).chain(home_utils) {
         for profile in ["release", "debug"] {

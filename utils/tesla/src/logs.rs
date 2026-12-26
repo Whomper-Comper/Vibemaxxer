@@ -397,9 +397,8 @@ fn deduplicate_lines(lines: &[String]) -> (Vec<String>, usize) {
 fn extract_file_refs(line: &str) -> Vec<String> {
     let mut refs = Vec::new();
     for token in line.split_whitespace() {
-        let clean = token.trim_matches(|c: char| {
-            matches!(c, '(' | ')' | '[' | ']' | '"' | '\'' | ',' | ';')
-        });
+        let clean = token
+            .trim_matches(|c: char| matches!(c, '(' | ')' | '[' | ']' | '"' | '\'' | ',' | ';'));
         if clean.starts_with("http://") || clean.starts_with("https://") {
             continue;
         }

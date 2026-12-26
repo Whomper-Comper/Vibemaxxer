@@ -51,18 +51,38 @@ fn maps_stacks_symbols_and_respects_budget_and_line_caps() {
     assert!(!map.tree_lines.iter().any(|l| l.contains("ignored.bin")));
 
     let rs = map.symbols.iter().find(|f| f.path == "src/lib.rs").unwrap();
-    assert!(rs.symbols.iter().any(|s| s.signature.contains("pub struct Widget")));
-    assert!(rs.symbols.iter().any(|s| s.signature.contains("pub fn build_widget")));
+    assert!(
+        rs.symbols
+            .iter()
+            .any(|s| s.signature.contains("pub struct Widget"))
+    );
+    assert!(
+        rs.symbols
+            .iter()
+            .any(|s| s.signature.contains("pub fn build_widget"))
+    );
 
-    let ts = map.symbols.iter().find(|f| f.path == "src/helper.ts").unwrap();
+    let ts = map
+        .symbols
+        .iter()
+        .find(|f| f.path == "src/helper.ts")
+        .unwrap();
     assert!(
         ts.symbols
             .iter()
             .any(|s| s.signature.contains("export async function loadData"))
     );
 
-    let py = map.symbols.iter().find(|f| f.path == "src/tool.py").unwrap();
-    assert!(py.symbols.iter().any(|s| s.signature.contains("def run_check")));
+    let py = map
+        .symbols
+        .iter()
+        .find(|f| f.path == "src/tool.py")
+        .unwrap();
+    assert!(
+        py.symbols
+            .iter()
+            .any(|s| s.signature.contains("def run_check"))
+    );
     assert!(!py.symbols.iter().any(|s| s.signature.contains("_private")));
 
     let md = render_map_md(&map, 20);
@@ -91,11 +111,20 @@ fn maps_stacks_symbols_and_respects_budget_and_line_caps() {
         git: None,
     };
     let rendered = render_map_md(&synthetic, 60);
-    assert!(rendered.contains("(+12 more)"), "key_docs should cap at 8 inline items");
-    assert!(rendered.contains("(+7 more)"), "entrypoints should cap at 8 inline items");
+    assert!(
+        rendered.contains("(+12 more)"),
+        "key_docs should cap at 8 inline items"
+    );
+    assert!(
+        rendered.contains("(+7 more)"),
+        "entrypoints should cap at 8 inline items"
+    );
     for line in rendered.lines() {
         if line.starts_with("- **src/") {
-            assert!(line.chars().count() <= 140, "symbol line exceeded 140 chars: {line}");
+            assert!(
+                line.chars().count() <= 140,
+                "symbol line exceeded 140 chars: {line}"
+            );
         }
     }
 }
@@ -107,7 +136,10 @@ fn git_diff_and_gitignore_are_respected() {
 
     git(root, &["init", "-b", "main"]);
     git(root, &["config", "user.name", "Test"]);
-    git(root, &["config", "user.email", "testuser@users.noreply.github.com"]);
+    git(
+        root,
+        &["config", "user.email", "testuser@users.noreply.github.com"],
+    );
 
     fs::write(root.join(".gitignore"), "ignored_dir/\n").unwrap();
     fs::write(root.join("README.md"), "# Initial\n").unwrap();
@@ -160,10 +192,16 @@ fn watch_detects_clean_ahead_dirty_and_non_noreply_email_without_leaking_email()
         git(repo, &["commit", "-m", "init"]);
     }
 
-    git(&clean, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    git(
+        &clean,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
     git(&clean, &["push", "-u", "origin", "main"]);
 
-    git(&ahead, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    git(
+        &ahead,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
     git(&ahead, &["fetch", "origin"]);
     git(&ahead, &["branch", "--set-upstream-to=origin/main", "main"]);
     fs::write(ahead.join("a.txt"), "ahead\n").unwrap();
@@ -184,14 +222,26 @@ fn watch_detects_clean_ahead_dirty_and_non_noreply_email_without_leaking_email()
     assert_eq!(report.total_repos, 3);
     assert_eq!(report.attention_count, 2);
 
-    let r_clean = report.repos.iter().find(|r| r.name == "repo-clean").unwrap();
+    let r_clean = report
+        .repos
+        .iter()
+        .find(|r| r.name == "repo-clean")
+        .unwrap();
     assert!(!r_clean.attention);
 
-    let r_ahead = report.repos.iter().find(|r| r.name == "repo-ahead").unwrap();
+    let r_ahead = report
+        .repos
+        .iter()
+        .find(|r| r.name == "repo-ahead")
+        .unwrap();
     assert!(r_ahead.attention);
     assert!(r_ahead.ahead >= 1);
 
-    let r_dirty = report.repos.iter().find(|r| r.name == "repo-dirty").unwrap();
+    let r_dirty = report
+        .repos
+        .iter()
+        .find(|r| r.name == "repo-dirty")
+        .unwrap();
     assert!(r_dirty.attention);
     assert_eq!(r_dirty.untracked_count, 1);
     assert!(!r_dirty.email_noreply_ok);
@@ -204,14 +254,21 @@ fn trail_gathers_todo_markers_and_triages_tier_a_and_tier_b() {
 
     git(root, &["init", "-b", "main"]);
     git(root, &["config", "user.name", "Test"]);
-    git(root, &["config", "user.email", "testuser@users.noreply.github.com"]);
+    git(
+        root,
+        &["config", "user.email", "testuser@users.noreply.github.com"],
+    );
 
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
     git(root, &["add", "-A"]);
     git(root, &["commit", "-m", "chore: init"]);
 
-    fs::write(root.join("src/main.rs"), "fn main() {\n    // TODO: wire CLI\n}\n").unwrap();
+    fs::write(
+        root.join("src/main.rs"),
+        "fn main() {\n    // TODO: wire CLI\n}\n",
+    )
+    .unwrap();
     fs::write(root.join("tmp_probe.log"), "temp log\n").unwrap();
     fs::write(root.join("config.bak"), "old config\n").unwrap();
 
@@ -220,8 +277,20 @@ fn trail_gathers_todo_markers_and_triages_tier_a_and_tier_b() {
     assert_eq!(trail.markers.len(), 1);
     assert_eq!(trail.markers[0].tag, "TODO");
     assert_eq!(trail.markers[0].path, "src/main.rs");
-    assert!(trail.triage.safe_temp.iter().any(|e| e.path == "tmp_probe.log"));
-    assert!(trail.triage.delete_request.iter().any(|e| e.path == "config.bak"));
+    assert!(
+        trail
+            .triage
+            .safe_temp
+            .iter()
+            .any(|e| e.path == "tmp_probe.log")
+    );
+    assert!(
+        trail
+            .triage
+            .delete_request
+            .iter()
+            .any(|e| e.path == "config.bak")
+    );
 
     let md = render_handoff_markdown(&trail);
     assert!(md.contains("## Open Breadcrumbs"));

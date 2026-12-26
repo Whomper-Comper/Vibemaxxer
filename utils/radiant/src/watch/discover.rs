@@ -1,9 +1,9 @@
-use toolkit_core::library::read_entries;
-use toolkit_core::paths::{is_reparse_or_symlink, norm_key, strip_verbatim};
 use crate::watch::model::WatchOptions;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use toolkit_core::library::read_entries;
+use toolkit_core::paths::{is_reparse_or_symlink, norm_key, strip_verbatim};
 
 pub fn default_vibecode_qol() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE")

@@ -160,7 +160,9 @@ impl ScanProgress {
 }
 
 pub fn system_time_to_unix(st: SystemTime) -> u64 {
-    st.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    st.duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 pub fn format_bytes(bytes: u64) -> String {

@@ -1,6 +1,6 @@
-use toolkit_core::process::run_git;
 use crate::map::model::{DiffReport, GitSummary};
 use std::path::Path;
+use toolkit_core::process::run_git;
 
 pub fn list_git_files(root: &Path) -> Option<Vec<String>> {
     let raw = run_git(root, &["ls-files", "-co", "--exclude-standard"])?;

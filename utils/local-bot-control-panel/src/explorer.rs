@@ -46,22 +46,14 @@ pub struct FileContent {
     pub content: String,
 }
 
-pub fn list_dir(
-    server: &ServerConfig,
-    bot: &BotProfile,
-    target_path: &str,
-) -> Result<FileListing> {
+pub fn list_dir(server: &ServerConfig, bot: &BotProfile, target_path: &str) -> Result<FileListing> {
     match bot.target {
         BotTarget::LocalWindows => list_local_dir(bot, target_path),
         BotTarget::RemoteOracle => list_remote_dir(server, bot, target_path),
     }
 }
 
-pub fn read_file(
-    server: &ServerConfig,
-    bot: &BotProfile,
-    file_path: &str,
-) -> Result<FileContent> {
+pub fn read_file(server: &ServerConfig, bot: &BotProfile, file_path: &str) -> Result<FileContent> {
     match bot.target {
         BotTarget::LocalWindows => read_local_file(file_path),
         BotTarget::RemoteOracle => read_remote_file(server, file_path),
@@ -131,8 +123,9 @@ pub fn rename_path(
             if let Some(parent) = to.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::rename(&from, &to)
-                .with_context(|| format!("Failed to rename {} to {}", from.display(), to.display()))?;
+            fs::rename(&from, &to).with_context(|| {
+                format!("Failed to rename {} to {}", from.display(), to.display())
+            })?;
             Ok(to.to_string_lossy().to_string())
         }
         BotTarget::RemoteOracle => {
@@ -386,8 +379,7 @@ fn delete_local_path(target_path: &str) -> Result<()> {
         fs::remove_dir_all(&p)
             .with_context(|| format!("Failed to delete folder {}", p.display()))?;
     } else {
-        fs::remove_file(&p)
-            .with_context(|| format!("Failed to delete file {}", p.display()))?;
+        fs::remove_file(&p).with_context(|| format!("Failed to delete file {}", p.display()))?;
     }
     Ok(())
 }
@@ -501,7 +493,9 @@ echo \"@@EXP_PATH $RAW\"\necho \"@@EXP_B64\"\nbase64 < \"$RAW\" | tr -d '\\n'\ne
     );
     let out = run_explorer_ssh(server, &script, &[])?;
     let resolved = extract_tag(&out, "EXP_PATH").unwrap_or(clean);
-    let bytes = B64.decode(extract_b64(&out)?).context("Base64 decode failed")?;
+    let bytes = B64
+        .decode(extract_b64(&out)?)
+        .context("Base64 decode failed")?;
     let binary = bytes.contains(&0);
     let content = if binary {
         String::new()
@@ -518,7 +512,11 @@ echo \"@@EXP_PATH $RAW\"\necho \"@@EXP_B64\"\nbase64 < \"$RAW\" | tr -d '\\n'\ne
     })
 }
 
-fn write_remote_file(server: &ServerConfig, file_path: &str, content: &str) -> Result<(String, usize)> {
+fn write_remote_file(
+    server: &ServerConfig,
+    file_path: &str,
+    content: &str,
+) -> Result<(String, usize)> {
     let clean = validate_remote_path(file_path, false)?;
     if clean == "/" || clean == "~" {
         bail!("Invalid target file path.");
@@ -580,7 +578,9 @@ pub fn parse_remote_list_records(b64: &str) -> Result<Vec<FileEntry>> {
     if b64.is_empty() {
         return Ok(Vec::new());
     }
-    let raw_bytes = B64.decode(b64).context("Failed to decode remote file listing")?;
+    let raw_bytes = B64
+        .decode(b64)
+        .context("Failed to decode remote file listing")?;
     let raw = String::from_utf8_lossy(&raw_bytes);
     let mut entries = Vec::new();
     for rec in raw.split('\0') {
@@ -618,8 +618,11 @@ pub fn parse_remote_list_records(b64: &str) -> Result<Vec<FileEntry>> {
 
 fn extract_tag(out: &str, name: &str) -> Option<String> {
     let prefix = format!("@@{name} ");
-    out.lines()
-        .find_map(|l| l.trim_start().strip_prefix(&prefix).map(|v| v.trim().to_string()))
+    out.lines().find_map(|l| {
+        l.trim_start()
+            .strip_prefix(&prefix)
+            .map(|v| v.trim().to_string())
+    })
 }
 
 fn extract_b64(out: &str) -> Result<String> {
@@ -743,7 +746,10 @@ mod tests {
 
     #[test]
     fn parses_remote_find_records_and_validates_paths() {
-        assert_eq!(validate_remote_path("/home/opc/bots/a/", false).unwrap(), "/home/opc/bots/a");
+        assert_eq!(
+            validate_remote_path("/home/opc/bots/a/", false).unwrap(),
+            "/home/opc/bots/a"
+        );
         assert!(validate_remote_path("relative/path", false).is_err());
 
         let sample = "d\td\t4096\t1700000000\t755\tsrc\t\0f\tf\t128\t1700000001\t600\t.env\t\0";

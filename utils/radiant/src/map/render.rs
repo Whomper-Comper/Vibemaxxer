@@ -7,11 +7,7 @@ fn format_capped_list(items: &[String], cap: usize) -> String {
     if items.len() <= cap {
         items.join(", ")
     } else {
-        format!(
-            "{} (+{} more)",
-            items[..cap].join(", "),
-            items.len() - cap
-        )
+        format!("{} (+{} more)", items[..cap].join(", "), items.len() - cap)
     }
 }
 

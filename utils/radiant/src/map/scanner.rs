@@ -1,4 +1,3 @@
-use toolkit_core::paths::{is_reparse_or_symlink, strip_verbatim};
 use crate::map::git::{collect_git_summary, list_git_files};
 use crate::map::model::{MapOptions, RepoMap};
 use crate::map::symbols::extract_repo_symbols;
@@ -6,6 +5,7 @@ use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
+use toolkit_core::paths::{is_reparse_or_symlink, strip_verbatim};
 
 const FALLBACK_SKIP_DIRS: &[&str] = &[
     ".git",
@@ -130,7 +130,12 @@ fn detect_key_docs(files: &[String]) -> Vec<String> {
         }
     }
     // Sort shallowest docs first so root README.md / AGENTS.md / docs/* always appear first.
-    out.sort_by(|a, b| a.matches('/').count().cmp(&b.matches('/').count()).then_with(|| a.cmp(b)));
+    out.sort_by(|a, b| {
+        a.matches('/')
+            .count()
+            .cmp(&b.matches('/').count())
+            .then_with(|| a.cmp(b))
+    });
     out
 }
 
@@ -151,7 +156,12 @@ fn detect_entrypoints(files: &[String]) -> Vec<String> {
             out.push(f.clone());
         }
     }
-    out.sort_by(|a, b| a.matches('/').count().cmp(&b.matches('/').count()).then_with(|| a.cmp(b)));
+    out.sort_by(|a, b| {
+        a.matches('/')
+            .count()
+            .cmp(&b.matches('/').count())
+            .then_with(|| a.cmp(b))
+    });
     out.truncate(24);
     out
 }

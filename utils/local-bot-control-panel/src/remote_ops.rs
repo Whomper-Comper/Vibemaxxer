@@ -269,7 +269,10 @@ pub fn build_remote_script(
     let filter_pipe = if params.log_filter.trim().is_empty() {
         String::new()
     } else {
-        format!(" | grep -i --line-buffered -e {}", sh_quote(params.log_filter.trim()))
+        format!(
+            " | grep -i --line-buffered -e {}",
+            sh_quote(params.log_filter.trim())
+        )
     };
 
     let body = match action {
@@ -535,7 +538,9 @@ pub fn run_ssh_capture(
         .stderr(Stdio::piped());
     hide_window(&mut cmd);
 
-    let mut child = cmd.spawn().map_err(|e| anyhow::anyhow!("Failed to launch ssh: {e}"))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("Failed to launch ssh: {e}"))?;
     let job = create_kill_on_close_job().ok();
     #[cfg(windows)]
     if let Some(ref j) = job {
@@ -637,7 +642,10 @@ pub fn run_remote_action(
 
     if action == "fixkey" {
         if server.key.trim().is_empty() {
-            emit("✖ Set the SSH key file path in the sidebar first.".to_string(), LogLevel::Error);
+            emit(
+                "✖ Set the SSH key file path in the sidebar first.".to_string(),
+                LogLevel::Error,
+            );
             return 1;
         }
         let user = std::env::var("USERNAME").unwrap_or_else(|_| "Users".to_string());
@@ -668,13 +676,20 @@ pub fn run_remote_action(
             } else {
                 format!("✖ Failed (exit {code})")
             },
-            if code == 0 { LogLevel::Success } else { LogLevel::Error },
+            if code == 0 {
+                LogLevel::Success
+            } else {
+                LogLevel::Error
+            },
         );
         return code;
     }
 
     if server.host.trim().is_empty() {
-        emit("✖ Set the host / IP in the sidebar first.".to_string(), LogLevel::Error);
+        emit(
+            "✖ Set the host / IP in the sidebar first.".to_string(),
+            LogLevel::Error,
+        );
         return 1;
     }
 
@@ -712,7 +727,11 @@ pub fn run_remote_action(
             } else {
                 format!("✖ Failed (exit {code})")
             },
-            if code == 0 { LogLevel::Success } else { LogLevel::Error },
+            if code == 0 {
+                LogLevel::Success
+            } else {
+                LogLevel::Error
+            },
         );
         return code;
     }
@@ -732,7 +751,10 @@ pub fn run_remote_action(
         }
         let tgz_name = format!("bot-upload-{}.tgz", uuid::Uuid::new_v4());
         let tgz_path = std::env::temp_dir().join(&tgz_name);
-        emit(format!("• Packing {}", local_src.display()), LogLevel::Normal);
+        emit(
+            format!("• Packing {}", local_src.display()),
+            LogLevel::Normal,
+        );
         let tgz_str = tgz_path.to_string_lossy().to_string();
         let src_str = local_src.to_string_lossy().to_string();
         let tar_code = run_streamed_cmd(
@@ -761,7 +783,10 @@ pub fn run_remote_action(
         }
 
         let remote_tgz = format!("/tmp/{tgz_name}");
-        emit(format!("• Uploading archive to {remote_tgz}"), LogLevel::Normal);
+        emit(
+            format!("• Uploading archive to {remote_tgz}"),
+            LogLevel::Normal,
+        );
         let scp_res = run_scp_file(server, &tgz_path, &remote_tgz);
         let _ = fs::remove_file(&tgz_path);
         if let Err(e) = scp_res {
@@ -784,7 +809,10 @@ pub fn run_remote_action(
     }
 
     let Some(remote_script) = build_remote_script(server, bot, action, params) else {
-        emit(format!("✖ Unknown remote action '{action}'"), LogLevel::Error);
+        emit(
+            format!("✖ Unknown remote action '{action}'"),
+            LogLevel::Error,
+        );
         return 1;
     };
     if cancel.load(Ordering::Relaxed) {
@@ -839,8 +867,11 @@ pub fn fetch_remote_status(server: &ServerConfig) -> RemoteStatusSnapshot {
 pub fn parse_status_output(code: i32, out: &str) -> RemoteStatusSnapshot {
     let find_tag = |tag: &str| -> Option<String> {
         let prefix = format!("@@{tag} ");
-        out.lines()
-            .find_map(|l| l.trim_start().strip_prefix(&prefix).map(|v| v.trim().to_string()))
+        out.lines().find_map(|l| {
+            l.trim_start()
+                .strip_prefix(&prefix)
+                .map(|v| v.trim().to_string())
+        })
     };
     let Some(up) = find_tag("UP") else {
         let tail = out
@@ -933,17 +964,25 @@ mod tests {
         let mut store = BotStore::default();
         store.server.host = "192.0.2.10".to_string();
         store
-            .add_remote("Arena Bot", "https://github.com/org/arena.git", "dist/index.js")
+            .add_remote(
+                "Arena Bot",
+                "https://github.com/org/arena.git",
+                "dist/index.js",
+            )
             .unwrap();
         let bot = &store.bots[0];
 
-        let setup = build_remote_script(&store.server, bot, "setup", &RemoteActionParams::default()).unwrap();
+        let setup =
+            build_remote_script(&store.server, bot, "setup", &RemoteActionParams::default())
+                .unwrap();
         assert!(setup.contains("panel_check_arch"));
         assert!(setup.contains("panel_check_node"));
         assert!(setup.contains("python3"));
         assert!(setup.contains("ecosystem.config.cjs"));
 
-        let deploy = build_remote_script(&store.server, bot, "deploy", &RemoteActionParams::default()).unwrap();
+        let deploy =
+            build_remote_script(&store.server, bot, "deploy", &RemoteActionParams::default())
+                .unwrap();
         assert!(deploy.contains("git pull --ff-only origin 'main'"));
         assert!(deploy.contains("pm2 startOrReload"));
     }
@@ -969,7 +1008,9 @@ mod tests {
     fn removal_script_includes_symlink_and_overlap_guards() {
         let mut store = BotStore::default();
         store.add_remote("Old Bot", "", "").unwrap();
-        let script = build_removal_script(&store.bots[0], &["/home/opc/bots/keep".to_string()], true).unwrap();
+        let script =
+            build_removal_script(&store.bots[0], &["/home/opc/bots/keep".to_string()], true)
+                .unwrap();
         assert!(script.contains("Refusing file deletion through a symlink"));
         assert!(script.contains("Folder overlaps another bot"));
         assert!(script.contains("pm2 delete \"$APP\""));

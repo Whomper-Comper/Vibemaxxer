@@ -11,12 +11,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub fn run_token_audit(workspace: &Path, gemini_root: &Path, top_n: usize) -> TokenAuditReport {
-    let abs_ws = strip_verbatim(
-        fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf()),
-    );
-    let abs_gem = strip_verbatim(
-        fs::canonicalize(gemini_root).unwrap_or_else(|_| gemini_root.to_path_buf()),
-    );
+    let abs_ws =
+        strip_verbatim(fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf()));
+    let abs_gem =
+        strip_verbatim(fs::canonicalize(gemini_root).unwrap_or_else(|_| gemini_root.to_path_buf()));
 
     let mut per_turn_items: Vec<TokenItem> = Vec::new();
     let mut on_demand_bytes = 0u64;
@@ -117,7 +115,10 @@ pub fn run_token_audit(workspace: &Path, gemini_root: &Path, top_n: usize) -> To
         if m.configured && m.lazy_stub_bytes > 0 {
             per_turn_items.push(TokenItem {
                 category: "mcp_lazy_stub".to_string(),
-                label: format!("MCP '{}' lazy tool index ({} tools)", m.server, m.schema_files),
+                label: format!(
+                    "MCP '{}' lazy tool index ({} tools)",
+                    m.server, m.schema_files
+                ),
                 path: norm_slashes(&abs_gem.join("antigravity").join("mcp").join(&m.server)),
                 bytes: m.lazy_stub_bytes,
                 est_tokens: m.lazy_stub_tokens,
@@ -172,7 +173,11 @@ pub fn run_token_audit(workspace: &Path, gemini_root: &Path, top_n: usize) -> To
         .filter(|s| s.frontmatter_bytes > SKILL_HEADER_WARN_BYTES)
         .collect();
     if !bloated_skills.is_empty() {
-        let names: Vec<String> = bloated_skills.iter().take(5).map(|s| s.name.clone()).collect();
+        let names: Vec<String> = bloated_skills
+            .iter()
+            .take(5)
+            .map(|s| s.name.clone())
+            .collect();
         recommendations.push(format!(
             "{} skill(s) have >{SKILL_HEADER_WARN_BYTES}-byte idle descriptions ({}); tightening descriptions cuts per-turn overhead.",
             bloated_skills.len(),
@@ -197,7 +202,8 @@ pub fn run_token_audit(workspace: &Path, gemini_root: &Path, top_n: usize) -> To
         ));
     }
     if recommendations.is_empty() {
-        recommendations.push("Per-turn token footprint and ~/.gemini context overhead look lean.".to_string());
+        recommendations
+            .push("Per-turn token footprint and ~/.gemini context overhead look lean.".to_string());
     }
 
     TokenAuditReport {
@@ -229,7 +235,8 @@ pub fn run_claude_token_audit(
     claude_root: &Path,
     top_n: usize,
 ) -> ClaudeTokenReport {
-    let ws = strip_verbatim(fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf()));
+    let ws =
+        strip_verbatim(fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf()));
     let mut items = Vec::new();
     let mut seen = BTreeSet::new();
     for (category, file) in [
@@ -257,7 +264,10 @@ pub fn run_claude_token_audit(
         ));
     }
     let mut commands = 0;
-    for dir in [claude_root.join("commands"), ws.join(".claude").join("commands")] {
+    for dir in [
+        claude_root.join("commands"),
+        ws.join(".claude").join("commands"),
+    ] {
         for ent in fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = ent.path();
             if path.extension().and_then(|e| e.to_str()) != Some("md") {

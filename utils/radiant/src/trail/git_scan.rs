@@ -1,8 +1,8 @@
-use toolkit_core::process::run_git;
 use crate::trail::model::TodoMarker;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
+use toolkit_core::process::run_git;
 
 const MARKERS: &[&str] = &["TODO", "FIXME", "HACK", "XXX", "unimplemented!(", "todo!("];
 
@@ -50,14 +50,23 @@ pub fn collect_git_trail(root: &Path) -> GitTrailInfo {
         .and_then(|s| s.lines().next().map(|l| l.trim().to_string()))
         .filter(|s| !s.is_empty());
 
-    let (ahead, behind) = run_git(root, &["rev-list", "--left-right", "--count", "@{u}...HEAD"])
-        .map(|s| {
-            let parts: Vec<&str> = s.split_whitespace().collect();
-            let b = parts.first().and_then(|x| x.parse::<usize>().ok()).unwrap_or(0);
-            let a = parts.get(1).and_then(|x| x.parse::<usize>().ok()).unwrap_or(0);
-            (a, b)
-        })
-        .unwrap_or((0, 0));
+    let (ahead, behind) = run_git(
+        root,
+        &["rev-list", "--left-right", "--count", "@{u}...HEAD"],
+    )
+    .map(|s| {
+        let parts: Vec<&str> = s.split_whitespace().collect();
+        let b = parts
+            .first()
+            .and_then(|x| x.parse::<usize>().ok())
+            .unwrap_or(0);
+        let a = parts
+            .get(1)
+            .and_then(|x| x.parse::<usize>().ok())
+            .unwrap_or(0);
+        (a, b)
+    })
+    .unwrap_or((0, 0));
 
     let status_raw = run_git(root, &["status", "--porcelain=v1", "-uall"]).unwrap_or_default();
     let mut staged = Vec::new();

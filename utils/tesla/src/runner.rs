@@ -494,4 +494,3 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
         format!("{head}…")
     }
 }
-

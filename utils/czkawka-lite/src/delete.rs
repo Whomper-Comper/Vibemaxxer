@@ -29,11 +29,7 @@ pub fn find_all_selected_groups(
 }
 
 /// Executes safe deletion (Recycle Bin via `trash`, or permanent removal).
-pub fn execute_delete(
-    paths: &[PathBuf],
-    mode: ScanMode,
-    action: DeleteAction,
-) -> DeleteResult {
+pub fn execute_delete(paths: &[PathBuf], mode: ScanMode, action: DeleteAction) -> DeleteResult {
     let mut result = DeleteResult::default();
     if paths.is_empty() {
         return result;
@@ -41,7 +37,11 @@ pub fn execute_delete(
 
     let sizes: Vec<u64> = paths
         .iter()
-        .map(|p| fs::symlink_metadata(p).map(|m| if m.is_file() { m.len() } else { 0 }).unwrap_or(0))
+        .map(|p| {
+            fs::symlink_metadata(p)
+                .map(|m| if m.is_file() { m.len() } else { 0 })
+                .unwrap_or(0)
+        })
         .collect();
 
     match action {

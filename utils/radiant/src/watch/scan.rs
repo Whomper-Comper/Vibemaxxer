@@ -1,10 +1,10 @@
-use toolkit_core::paths::{format_bytes, is_reparse_or_symlink};
-use toolkit_core::process::run_git;
 use crate::watch::discover::discover_repos;
 use crate::watch::model::{RepoStatus, WatchOptions, WatchReport};
 use rayon::prelude::*;
 use std::fs;
 use std::path::Path;
+use toolkit_core::paths::{format_bytes, is_reparse_or_symlink};
+use toolkit_core::process::run_git;
 
 pub fn watch_repos(opts: &WatchOptions) -> WatchReport {
     let repos = discover_repos(opts);
@@ -75,11 +75,22 @@ fn inspect_repo(repo: &Path, with_sizes: bool) -> RepoStatus {
         if let Some(ref up) = upstream {
             if let Some(counts) = run_git(
                 repo,
-                &["rev-list", "--left-right", "--count", &format!("{up}...HEAD")],
+                &[
+                    "rev-list",
+                    "--left-right",
+                    "--count",
+                    &format!("{up}...HEAD"),
+                ],
             ) {
                 let parts: Vec<&str> = counts.split_whitespace().collect();
-                behind = parts.first().and_then(|x| x.parse::<usize>().ok()).unwrap_or(0);
-                ahead = parts.get(1).and_then(|x| x.parse::<usize>().ok()).unwrap_or(0);
+                behind = parts
+                    .first()
+                    .and_then(|x| x.parse::<usize>().ok())
+                    .unwrap_or(0);
+                ahead = parts
+                    .get(1)
+                    .and_then(|x| x.parse::<usize>().ok())
+                    .unwrap_or(0);
             }
         } else {
             let has_remote = run_git(repo, &["remote"])

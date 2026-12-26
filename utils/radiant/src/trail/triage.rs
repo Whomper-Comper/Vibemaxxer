@@ -1,8 +1,8 @@
-use toolkit_core::paths::format_bytes;
 use crate::trail::model::{TriageEntry, UntrackedTriage};
 use std::fs;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
+use toolkit_core::paths::format_bytes;
 
 pub fn triage_untracked(root: &Path, untracked: &[String]) -> UntrackedTriage {
     let mut safe_temp = Vec::new();
@@ -68,7 +68,10 @@ fn is_tier_a_disposable(fname: &str) -> bool {
         || fname.ends_with(".log")
 }
 
-fn classify_tier_b(fname: &str, rel_lc: &str) -> Option<(&'static str, &'static str, &'static str)> {
+fn classify_tier_b(
+    fname: &str,
+    rel_lc: &str,
+) -> Option<(&'static str, &'static str, &'static str)> {
     if fname.ends_with(".bak")
         || fname.contains("_old.")
         || fname.contains(".old.")

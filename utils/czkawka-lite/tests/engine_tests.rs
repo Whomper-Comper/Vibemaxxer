@@ -55,7 +55,11 @@ fn detects_small_and_large_duplicates_and_rejects_middle_mismatch() {
     let cancel = Arc::new(AtomicBool::new(false));
     let out = find_duplicates(&cfg, &cancel, None);
 
-    assert_eq!(out.groups.len(), 2, "expected small and large duplicate groups");
+    assert_eq!(
+        out.groups.len(),
+        2,
+        "expected small and large duplicate groups"
+    );
     assert_eq!(out.total_duplicate_extra_files(), 2);
     assert_eq!(out.total_wasted_bytes(), 32 * 1024 + 1024);
 
@@ -197,7 +201,10 @@ fn filters_wildcards_safe_guard_temp_and_root_normalization() {
 
     assert!(should_exclude_dir(Path::new(r"C:\repo\node_modules"), &cfg));
     assert!(should_exclude_dir(Path::new(r"C:\repo\vendor"), &cfg));
-    assert!(should_exclude_dir(Path::new(r"C:\repo\sub\ignore_me"), &cfg));
+    assert!(should_exclude_dir(
+        Path::new(r"C:\repo\sub\ignore_me"),
+        &cfg
+    ));
     assert!(should_exclude_dir(Path::new(r"C:\repo\cache_1"), &cfg));
     assert!(!should_exclude_dir(Path::new(r"C:\repo\cache_10"), &cfg));
     assert!(should_exclude_file(Path::new(r"C:\repo\debug.LOG"), &cfg));

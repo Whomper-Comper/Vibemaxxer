@@ -54,7 +54,11 @@ fn measure_subtree_serial(root: &Path) -> u64 {
 }
 
 /// Returns true if a path under ~/.gemini is strictly protected and MUST NEVER be deleted.
-pub fn is_protected_gemini_path(path: &Path, gemini_root: &Path, active_conv: Option<&str>) -> bool {
+pub fn is_protected_gemini_path(
+    path: &Path,
+    gemini_root: &Path,
+    active_conv: Option<&str>,
+) -> bool {
     let p_norm = norm_key(path);
     let g_norm = norm_key(gemini_root);
     if !p_norm.starts_with(&g_norm) {
@@ -169,12 +173,7 @@ pub fn query_drive_space(path: &Path) -> Option<DriveSpace> {
         let mut total = 0u64;
         let mut total_free = 0u64;
         let ok = unsafe {
-            GetDiskFreeSpaceExW(
-                wide.as_ptr(),
-                &mut free_avail,
-                &mut total,
-                &mut total_free,
-            )
+            GetDiskFreeSpaceExW(wide.as_ptr(), &mut free_avail, &mut total, &mut total_free)
         };
         if ok != 0 {
             let gb = 1024.0 * 1024.0 * 1024.0;

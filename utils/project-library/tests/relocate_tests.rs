@@ -48,8 +48,16 @@ fn moves_the_folder_updates_the_library_and_leaves_a_working_link() {
 
     assert!(report.library_paths >= 1);
     assert!(report.mentions.contains(&to.join("bots.json")));
-    assert!(fs::symlink_metadata(&from).unwrap().file_type().is_symlink());
-    assert!(from.join("tools/demo app/package.json").is_file(), "old path works");
+    assert!(
+        fs::symlink_metadata(&from)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(
+        from.join("tools/demo app/package.json").is_file(),
+        "old path works"
+    );
     let manifest = LibraryManifest::load(&to.join("library.json")).unwrap();
     assert_eq!(Path::new(&manifest.settings.root_dir), to);
     assert!(manifest.validate(&to).is_empty());
@@ -93,7 +101,12 @@ fn a_failed_step_is_undone() {
     })
     .unwrap_err();
     assert!(format!("{err:#}").contains("was undone"), "{err:#}");
-    assert!(!fs::symlink_metadata(&from).unwrap().file_type().is_symlink());
+    assert!(
+        !fs::symlink_metadata(&from)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     assert_eq!(snapshot(&from), before);
     assert!(!to.exists());
 }
