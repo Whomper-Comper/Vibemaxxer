@@ -1,0 +1,19 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    { "name": "Setup status", "command": "vibemaxxer status", "icon": "play" },
+    { "name": "Sync agents", "command": "vibemaxxer sync", "icon": "configure" },
+    { "name": "Test changes", "command": "tesla run . --changed", "icon": "test" },
+    { "name": "Code hygiene", "command": "tesla hygiene .", "icon": "lint" },
+    { "name": "Check all repos", "command": "radiant watch --only-alerts", "icon": "debug" },
+    { "name": "Summarize changes", "command": "radiant diff", "icon": "debug" },
+    { "name": "Toolchain doctor", "command": "pharos doctor", "icon": "debug" },
+    { "name": "Token audit", "command": "pharos tokens", "icon": "debug" },
+    { "name": "Ports in use", "command": "magnetar ports list", "icon": "debug" },
+    { "name": "Disk audit", "command": "magnetar audit", "icon": "debug" },
+    { "name": "Validate library", "command": "project-sync validate", "icon": "lint" },
+    { "name": "Project Library", "command": "project-library", "icon": "play" },
+    { "name": "Duplicate finder", "command": "czkawka-lite", "icon": "play" },
+    { "name": "Bot panel", "command": "local-bot-panel", "icon": "play" }
+  ]
+}

@@ -99,7 +99,7 @@ Code that a second crate needs belongs in `utils/toolkit-core/`. When adding a s
 1. Reuse already-cached deps (`anyhow`, `clap`, `serde`, `serde_json`, `blake3`, `rayon`, `toml`, `windows-sys`, dev `tempfile`).
 2. Keep `[lib]` + `[[bin]]`, support compact `--json`, add `--dry-run` on any mutating path, and skip NTFS junctions (`toolkit_core::paths::is_reparse_or_symlink`).
 3. Add the crate to `utils/Cargo.toml`, and write isolated tests using `tempfile::TempDir` (never mutate host repo or user home).
-4. Update crate `README.md` + `AGENTS.md`, `docs/USING-VIBEMAXXER.md`, `docs/TOOLKIT-GUIDE.md`, root `README.md` / `AGENTS.md`, and `scripts/install-tools.mjs` (if a new binary was added).
+4. Update crate `README.md` + `AGENTS.md`, `docs/USING-VIBEMAXXER.md`, `docs/TOOLKIT-GUIDE.md`, root `README.md` / `AGENTS.md`, and `scripts/install-tools.mjs` (if a new binary was added). Update `t3.json` when a command it runs is added, renamed or removed.
 5. Verify with `cargo clippy --all-targets -- -D warnings`, `cargo test`, and `tesla hygiene . --json`.
 
 ### B. Editing Global Rules, Skills, Hooks, Scripts, or Actions (`Agent-Instructions/` & `actions/`)

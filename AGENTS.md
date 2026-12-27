@@ -3,7 +3,7 @@
 - **Modifying Vibemaxxer?** Read [docs/TOOLKIT-GUIDE.md](./docs/TOOLKIT-GUIDE.md) first (architecture invariants, checklists, ANT/Windows pitfalls).
 - **Using Vibemaxxer CLIs?** Read [docs/USING-VIBEMAXXER.md](./docs/USING-VIBEMAXXER.md) for fast command & JSON quick-reference.
 
-## Components (15)
+## Components (16)
 
 | Path | Stack | Binaries / Role |
 | :--- | :--- | :--- |
@@ -11,6 +11,7 @@
 | `actions/` | MD | 4 plan-first playbooks, installed to `~/.vibemaxxer/actions/` ([README.md](./actions/README.md)) |
 | `claude/` | ANT | Claude Code hook adapter, overlay, tests ([README.md](./claude/README.md)) |
 | `scripts/install-tools.mjs` | ANT | Deploys built CLIs + `.cmd` shims to `~/.vibemaxxer/bin/` & User `PATH` |
+| `t3.json` | JSON | T3 Code project actions for the installed tools; keep commands in step with the CLIs |
 | `Discord-Antigravity-MCP/` | Rust + ANT TS | **Deprecated** Discord bot + MCP; not in the default checks ([AGENTS.md](./Discord-Antigravity-MCP/AGENTS.md)) |
 | `utils/tesla/` | Rust CLI | **Tesla**: universal multi-stack test runner, static hygiene, log compactor (`run`/`detect`/`hygiene`/`init`/`roll`/`log-stats`) |
 | `utils/radiant/` | Rust CLI | **Radiant**: repo mapper, Git diff, parallel multi-repo watch & Rule 8 handoff trail (`map`/`diff`/`watch`/`trail`) |

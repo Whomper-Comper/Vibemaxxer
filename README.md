@@ -16,6 +16,7 @@ Vibemaxxer/
 ├── README.md                                 # Overview & quick start (this file)
 ├── AGENTS.md                                 # Compact workspace agent instructions
 ├── CLAUDE.md                                 # Claude Code entry point (imports AGENTS.md)
+├── t3.json                                   # T3 Code actions for the tools
 ├── docs/
 │   ├── USING-VIBEMAXXER.md                   # Operational CLI & workflow manual for agent users
 │   └── TOOLKIT-GUIDE.md                      # Architecture & extension guide for maintainers
@@ -120,6 +121,10 @@ Runs Antigravity projects from Discord. The code stays and still works, but it g
 ### Global CLI Installer (`scripts/install-tools.mjs`)
 
 Deploys built release CLIs (`tesla`, `radiant`, `pharos`, `magnetar`, `project-sync`, `czkawka-lite-cli`) and the `vibemaxxer` and `finish-push` commands into `%USERPROFILE%\.vibemaxxer\bin\`, manages Windows User `PATH`, and keeps the old names `antigravity-sync` and `antigravity-library` working, and cleans retired `.exe`s (`status`, `install`, `uninstall`). Never compiles release `.exe`s unless `--build` is explicitly passed.
+
+### T3 Code Actions (`t3.json`)
+
+[t3.json](./t3.json) lists the tools as project actions for [T3 Code](https://t3.codes). Install the tools first (add `--include-gui` for the three desktop apps), add this folder with `t3 project add .`, then import the actions you want from **From t3.json** in the project's actions menu. Skills need no import: T3 Code reads them from each agent.
 
 ### Quick Verification & Build Commands
 
