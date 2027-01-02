@@ -1,27 +1,40 @@
 # Magnetar
 
-Pure-Rust Windows operations CLI combining parallel, junction-safe surgical disk/cache/`~/.gemini` cleanup and native Win32 listening-port & safe process-tree management.
+Pure-Rust Windows operations CLI for waiting until something is ready, listing or stopping project programs, inspecting TCP ports, checking file locks, and junction-safe surgical disk/`~/.gemini` cleanup.
+
+Plain text is the default and written for people and agents; add `--json` when a script parses the result.
 
 ## Commands
 
 ```powershell
-# Read-only disk audit (repo, gemini, caches, or all)
-magnetar audit --scope all --json
+# Wait until something is ready (one-line output; exit 0 ready, 1 failed, 2 usage, 3 timed out)
+magnetar wait port 3000
+magnetar wait port 3000 --gone
+magnetar wait url http://127.0.0.1:3000 --text "ok"
+magnetar wait log app.log "ready" --fail "error"
+magnetar wait file out.txt
+magnetar wait exit 12345 --timeout 110
 
-# Execute explicitly approved cleanup categories (never deletes without flags)
-magnetar clean --tier1 --dry-run --json
-magnetar clean --scope gemini --gemini-media --gemini-scratch --json
+# Programs running from project folders (never stops agents, editors, terminals or Windows)
+magnetar ps
+magnetar ps my-app --stop --dry-run
 
-# Native Win32 TCP listener inspection (~10ms, matched against library.json)
-magnetar ports list --json
-magnetar ports check 3000 5173 --json
+# Native Win32 TCP listener inspection (matched against library.json)
+magnetar ports list
+magnetar ports list --all                  # also lists the ports of Windows itself
+magnetar ports check 3000 5173
+magnetar ports kill --port 3000 --dry-run
+magnetar ports kill --pid 12345
 
 # Which programs hold a file or folder open (anything inside it counts too)
-magnetar locks C:\path\to\folder --json
+magnetar locks C:\path\to\folder
 
-# Safe process-tree termination (blocks System/svchost/explorer/self; supports --dry-run)
-magnetar ports kill --port 3000 --dry-run --json
-magnetar ports kill --pid 12345 --json
+# Read-only disk audit (repo, gemini, caches, or all)
+magnetar audit --scope all
+
+# Execute explicitly approved cleanup categories (never deletes without flags)
+magnetar clean --tier1 --dry-run
+magnetar clean --scope gemini --gemini-media --gemini-scratch
 ```
 
 ## Safety Guarantees

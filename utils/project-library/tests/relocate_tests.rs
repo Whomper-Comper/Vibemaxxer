@@ -1,4 +1,4 @@
-//! `project-sync relocate`, always on temporary folders.
+//! `dyson relocate`, always on temporary folders.
 #![cfg(windows)]
 
 use anyhow::bail;

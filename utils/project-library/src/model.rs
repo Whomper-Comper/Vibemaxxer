@@ -261,9 +261,10 @@ impl LibraryManifest {
             })
             .map(|e| {
                 format!(
-                    "'{}' has AGENTS.md but no CLAUDE.md, which Claude Code needs; \
-                     add one containing: @AGENTS.md",
-                    e.id
+                    "'{}' has AGENTS.md but no CLAUDE.md, which Claude Code needs. \
+                     Run: dyson setup \"{}\"",
+                    e.id,
+                    e.resolve_dir(root_dir).display()
                 )
             })
             .collect()

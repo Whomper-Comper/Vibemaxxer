@@ -1,131 +1,73 @@
-# Action: Unify & Organize Projects into the Project Library
+# Action: Gather Projects into the Project Library
 
 > **Summary:** Gather scattered coding projects into the shared projects folder, repair moved paths, and update library.json
-> **Purpose:** Collect scattered coding projects across your PC into a single organized `%USERPROFILE%\Downloads\Projects\<group>\<project>\` workspace, repair moved `.venv`s, MCP configs, and hardcoded paths, and synchronize `library.json` for the native Rust launcher.
-> **Default Mode:** Plan-first (`/plan`) — inventories all projects, locks, and path dependencies read-only before moving a single folder.
 
----
+Prompts to copy are in [README.md](./README.md).
 
-## Quick Prompts (Copy & Paste)
+## Agent Playbook
 
-### 1. Full First-Time Unification & Organization (Recommended — Plan First)
-```text
-/plan Read my global AGENTS.md and follow %USERPROFILE%\.vibemaxxer\actions\unify-project-library.md. Inventory my scattered coding projects across Downloads, Documents, Desktop, and dev folders (excluding Vibecode-QOL and personal non-project files), propose a thematic grouping under %USERPROFILE%\Downloads\Projects\<group>\<project>\, list any MCP/venv/path repairs needed, and wait for my approval before moving anything.
-```
+Take stock, show a plan, then move only what was approved, to `%USERPROFILE%\Downloads\Projects\<group>\<project>\`. To check only the list, compare the folders with `library.json`: missing or stale entries, apps without a launch profile, wrong ports or commands, companion folders without `.libraryignore`. Then propose the fixes and move nothing.
 
-### 2. Incremental Sweep (Move Newly Added Stray Projects)
-```text
-/plan Follow %USERPROFILE%\.vibemaxxer\actions\unify-project-library.md in incremental mode: check Downloads, Documents, and Desktop for any coding projects sitting outside %USERPROFILE%\Downloads\Projects (excluding Vibecode-QOL and personal downloads), propose where each belongs, and sync library.json after my approval.
-```
+### 1. Limits
 
-### 3. Manifest & Launch Profile Audit (No Folder Moves)
-```text
-/plan Audit %USERPROFILE%\Downloads\Projects and library.json against %USERPROFILE%\.vibemaxxer\actions\unify-project-library.md: flag missing/stale entries, unprofiled apps, missing .libraryignore markers on companion folders, and incorrect ports/commands, then fix after my approval.
-```
+- **`Vibecode-QOL`** is never moved into the projects folder and never listed in `library.json`.
+- **Personal things stay where they are**: downloads, drivers, installers, games, loose `.env` and recovery files, media, desktop shortcuts.
+- **Never overwrite**: check `!(Test-Path $destination)` before every move, and never merge into an existing folder.
+- **No push**, and no EXE build (`dyson`, `project-library`) unless the user approves it in the plan.
+- **Secrets**: from MCP configs and project files, show only paths and the names of `env` keys, never values. Never edit `access-policy.toml` or `discord-bot/.env`.
+- **Old experiments** go to `archive\` with `archived: true` and a profile that only opens the folder, never one that starts something.
 
----
+### 2. Take stock (read-only)
 
-## Agent Playbook (Instructions for the AI Agent)
+1. **Projects**: look in `Downloads`, `Documents`, `Desktop` and other coding folders under `%USERPROFILE%`. Agents also remember folders: `%USERPROFILE%\.gemini\config\projects\*.json` (Antigravity) and the folder names in `%USERPROFILE%\.claude\projects\` (Claude Code). Note for each one: Git and its branch, `AGENTS.md` and `README.md`, and what it runs on (`Cargo.toml`, `package.json` with its lockfile, `pyproject.toml`, `requirements.txt`, `.venv`, a browser extension's `manifest.json`, `gradlew.bat`, own `.ps1` or `.cmd` launchers).
+2. **MCP servers**: `%USERPROFILE%\.gemini\config\mcp_config.json`, `%USERPROFILE%\.gemini\antigravity\mcp_config.json`, and `mcpServers` in `%USERPROFILE%\.claude.json`. Show only name, `command`, `args`, `cwd`, `disabled` and the names of `env` keys.
+3. **Running programs** with an `ExecutablePath` or `CommandLine` inside a folder to move (`Get-CimInstance Win32_Process`). An MCP server running from a `.venv` blocks the move.
+4. **Paths that break**: every `.venv` or `venv` (its `Scripts\*.exe` and the `.pth` files of editable installs contain the old path), and absolute paths in launchers and configs (`*.ps1`, `*.cmd`, `*.bat`, `*.json`; skip `node_modules`, `.git`, `target`, `.venv`).
+5. **Dyson**: does `dyson --help` work? If not, the plan must ask to build it.
 
-### 1. Hard Safety Guardrails & Exclusions
+### 3. Plan, then wait for approval
 
-- **`Vibecode-QOL` Exclusion (Rule 16)**: Never move `Vibecode-QOL` into `%USERPROFILE%\Downloads\Projects` and never register `Vibecode-QOL` in `library.json`.
-- **Non-Project Exclusion**: Leave personal downloads, drivers, standalone installers, games, loose `.env` / recovery files, media, and desktop shortcuts completely untouched.
-- **No Overwrites**: Always verify `!(Test-Path $destination)` before moving any directory; never merge into or overwrite an existing target folder silently.
-- **Rule 3 (EXE Build Gate)**: Do **not** compile `utils/project-library` (`cargo build --release` for `project-library.exe` / `project-sync`) unless the user explicitly approves that EXE build inside the `/plan`.
-- **Rule 2 (No GitHub Push)**: Never push any repository during reorganization.
-- **Rule 10 & Rule 14 (Secrets & Policy)**: When inspecting `mcp_config.json` or project files, **redact all env values** (log only env key names and binary/root paths). Never edit `access-policy.toml` or `discord-bot/.env`.
-- **Legacy / Sensitive Archive Safety**: Never register legacy scratch/experimental archives as runnable profiles — keep them under `archive\` with `archived: true` and `OpenFolder` mode only.
+(Antigravity: a plan with `RequestFeedback: true`; Claude Code: plan mode.)
 
----
+1. **Groups**. Add another one only for two or more projects that belong together:
 
-### 2. Phase 1 — Read-Only Discovery & Dependency Audit
+   | Group | Holds |
+   | :--- | :--- |
+   | `ai` | AI trainers, agent harnesses, prompt and MCP tools, AI browser extensions |
+   | `discord` | Discord bots, archivers, bridges |
+   | `web-apps` | Next.js, SvelteKit, Vite or FastAPI apps, local dashboards |
+   | `tools` | scrapers, Windows tools, command line tools, scanners |
+   | `games` | game tools, servers and bots, Gradle and Java mods |
+   | `archive` | inactive projects, old experiments, media projects, old notes |
 
-Run read-only PowerShell 5.1 checks to build a complete inventory before drafting the plan:
+2. **Moves**: target, source, group, how it starts, what needs repair.
+3. **What the user should know**:
+   - MCP servers and programs that must stop for a moment
+   - each `.venv` that will be rebuilt
+   - scripts whose absolute paths become relative
+   - asset, note and archive folders that get an empty `.libraryignore`, so Dyson skips them
+   - what stays untouched
+   - old parent folders to remove once they are empty
+   - an EXE build, if Dyson or the app is missing
 
-1. **Locate Candidate Project Roots**:
-   - Check `%USERPROFILE%\Downloads`, `%USERPROFILE%\Documents`, `%USERPROFILE%\Desktop`, and any dedicated coding folder under `%USERPROFILE%`.
-   - Find previously opened workspaces: `%USERPROFILE%\.gemini\config\projects\*.json` (Antigravity) and the folder names in `%USERPROFILE%\.claude\projects\` (Claude Code).
-   - For each candidate folder, record: `.git` presence + current branch, `AGENTS.md` / `README.md`, runtime markers (`Cargo.toml`, `package.json` + lockfile `ant.lock` / `pnpm-lock.yaml` / `package-lock.json`, `pyproject.toml` / `requirements.txt` / `.venv`, `manifest.json` browser extensions, `gradlew.bat`, custom `.ps1`/`.cmd` launchers).
-2. **Audit MCP Server & Process Locks (Env Redacted)**:
-   - Inspect `%USERPROFILE%\.gemini\config\mcp_config.json` and `%USERPROFILE%\.gemini\antigravity\mcp_config.json` (Antigravity) and `mcpServers` in `%USERPROFILE%\.claude.json` (Claude Code) — print ONLY server names, `command`, `args`, `cwd`, `disabled`, and `env` **key names** (never values).
-   - Check running processes (`Get-CimInstance Win32_Process`) whose `ExecutablePath` or `CommandLine` points inside any candidate project folder (e.g., an active Python MCP `.venv` holding a file lock on Windows).
-3. **Detect Hardcoded Absolute Paths & Python `.venv`s**:
-   - Identify every `.venv` / `venv` inside projects being moved — Windows `.venv\Scripts\*.exe` shims and editable install `.pth` files embed absolute paths and **will break after a move**.
-   - Scan lightweight project launcher scripts (`*.ps1`, `*.cmd`, `*.bat`, `*.json` configs — skipping `node_modules`, `.git`, `target`, `.venv`) for hardcoded source folder paths.
-4. **Check Launcher & Sync CLI Availability**:
-   - Verify whether `%USERPROFILE%\.vibemaxxer\bin\project-sync` (or `Vibecode-QOL\utils\target\release\project-sync`) already exists. If not, note in the plan that Rule 3 confirmation is required to build it.
+### 4. Move and repair
 
----
+1. Create the group folders.
+2. Stop only the approved programs, right before moving their folder. Move with `Move-Item` on the same drive (instant, nothing is copied). If a folder cannot be moved, `magnetar locks <path>` names the programs holding it.
+3. Repair:
+   - **MCP configs**: update `command`, `args`, `cwd` and folder variables in the files from step 2, leave secrets as they are, and check that the JSON still parses.
+   - **`.venv`**: rebuild it in place with the same Python version and the project's lockfile, requirements or `pip install -e .`.
+   - **Scripts**: replace old absolute paths with `$PSScriptRoot`, `%~dp0` or `import.meta.dirname`.
+   - **Agent files**: `dyson validate` lists projects with `AGENTS.md` but no `CLAUDE.md`. `dyson setup <folder>` adds it, and `t3.json`, without overwriting anything (`--dry-run` shows what it would write).
+   - **Companion folders** without a program: an empty `.libraryignore`.
+   - **Old parent folders**: remove one only if `(Get-ChildItem -LiteralPath $dir -Force | Measure-Object).Count -eq 0`.
+4. Run `dyson sync` (`--prune` only if projects were removed on purpose). Set how each project starts with `dyson set-profile`: command, arguments, start folder, `--url`, and `--mode console`, `gui-window` or `open-folder`. When editing `library.json` by hand, write `library.json.tmp` and rename it. Then run `dyson validate`.
+5. `vibemaxxer sync --dry-run` shows whether the rules and the `project-library` skill are installed for each agent.
 
-### 3. Phase 2 — Thematic Grouping & Move Map (`/plan`)
+### 5. Check and report
 
-Present a clear implementation plan artifact (`RequestFeedback: true`) containing:
-
-1. **Thematic Group Map** (standard defaults; add domain groups only when 2+ closely related repos belong together):
-
-   | Group ID | Label | What Belongs Here |
-   | :--- | :--- | :--- |
-   | `ai` | AI & Agents | Local AI trainers, harnesses, prompts/MCP tools, AI browser extensions |
-   | `discord` | Discord Bots & Tools | Standalone Discord bots, archivers, bridges |
-   | `web-apps` | Web Apps | Next.js / SvelteKit / Vite / FastAPI / local dashboards |
-   | `tools` | Utilities & Tools | Scrapers, Windows optimizers, CLI utilities, scanners |
-   | `games` | Games & Mods | Game tooling, servers, game bots, Gradle/Java mods |
-   | `archive` | Archive | Inactive repos, legacy experiments, media projects, loose historical notes |
-
-2. **Complete Source → Target Move Table**:
-   - Columns: `Target (%USERPROFILE%\Downloads\Projects\...)`, `Source Path`, `Group`, `Runtime / Launch Profile`, `Post-Move Repair Required`.
-3. **Explicit User Review & Risk Callouts**:
-   - Running MCP processes that must be briefly stopped so Windows releases `.venv` locks (plus reminder to reload MCP servers / open a new chat after moving).
-   - Every Python `.venv` scheduled for clean in-place rebuild after the move.
-   - Any hardcoded script paths to convert to relative (`$PSScriptRoot`, `%~dp0`, `import.meta.dirname`).
-   - Non-runnable companion folders (assets, notes, archives) that will receive an empty `.libraryignore` marker so `project-sync` skips them cleanly.
-   - Explicit list of excluded items staying untouched (`Vibecode-QOL`, personal files, games, drivers, loose `.env`/recovery files).
-   - Leftover parent wrapper folders that will be removed **only** after confirming `0` remaining items (including hidden files).
-   - Rule 3 build confirmation if `project-library.exe` / `project-sync` needs compiling.
-
-Wait for explicit user approval before executing Phase 3.
-
----
-
-### 4. Phase 3 — Atomic Execution & Post-Move Repair
-
-1. **Create Group Directories**:
-   - Create `%USERPROFILE%\Downloads\Projects\<group>\` for each approved group.
-2. **Release Approved Process Locks & Perform Atomic Moves**:
-   - If a folder cannot be moved, `magnetar locks <path>` names the programs holding it.
-   - Stop only the explicitly approved locked MCP/project processes immediately before moving their folder.
-   - Move each approved project via `Move-Item` on the same NTFS volume (instant atomic directory rename, zero multi-GB copies), checking destination availability first.
-3. **Post-Move Repairs**:
-   - **MCP Config**: Update moved server `command`, `args`, `cwd`, and root env paths in `%USERPROFILE%\.gemini\config\mcp_config.json` and `%USERPROFILE%\.claude.json` (preserving all secrets untouched) and validate JSON parsing.
-   - **Python `.venv` Rebuilds**: Recreate broken `.venv`s in place using the project's matching Python interpreter and lockfile/requirements/editable install (`pip install -e .` or requirements file) so shims and `.pth` files point to the new path.
-   - **Relative Script Paths**: Replace hardcoded old paths in approved `.ps1` / `.cmd` / helper scripts with `$PSScriptRoot`, `%~dp0`, or `import.meta.dirname`.
-   - **Instructions for Both Agents**: Where a project has `AGENTS.md` but no `CLAUDE.md`, add a `CLAUDE.md` containing only `@AGENTS.md` (`project-sync validate` lists them).
-   - **Companion Markers**: Create empty `.libraryignore` files in non-runnable companion asset/notes subfolders.
-   - **Empty Wrapper Cleanup**: Remove old parent wrapper folders **only** if `(Get-ChildItem -LiteralPath $dir -Force | Measure-Object).Count -eq 0`.
-4. **Sync & Seed `library.json`**:
-   - Run `project-sync sync` (or `sync --prune` only when projects were intentionally removed).
-   - Configure accurate launch profiles (commands, args, `cwd_subpath`, localhost `url`, `mode`: `console` / `gui_window` / `open_folder`, `settings.browser_exe` defaulting to `C:\Program Files\Mozilla Firefox\firefox.exe`) via `project-sync set-profile` or atomic write (`library.json.tmp` → rename).
-   - Run `project-sync validate`.
-5. **Sync Global Rules (If Needed)**:
-   - Confirm Rule 16 and the `project-library` skill are installed for each agent (`vibemaxxer sync --dry-run`).
-
----
-
-### 5. Phase 4 — Mandatory Verification
-
-Run and report the exact pass/fail outcome of every check:
-
-1. **Manifest Validation**:
-   - `project-sync validate` exits `0`.
-   - `project-sync sync --dry-run` exits `0` with `0` unexpected additions or missing entries.
-   - Confirm every non-missing entry resolves to an existing directory under `%USERPROFILE%\Downloads\Projects` and `Vibecode-QOL` is absent.
-2. **Git Repository Integrity**:
-   - For every moved Git repo, run `git -C <moved_path> rev-parse --is-inside-work-tree` and `git -C <moved_path> rev-parse --abbrev-ref HEAD` — confirm `true` with original branches preserved.
-3. **Python `.venv` & MCP Health**:
-   - Run an import smoke check (`<moved_path>\.venv\Scripts\python.exe -c "import ..."`) on every rebuilt `.venv`.
-   - Parse each edited MCP config as valid JSON and verify every updated `command` path exists on disk.
-4. **Exclusion Integrity**:
-   - Confirm `Vibecode-QOL` and excluded personal folders/files remain untouched.
-5. **User Follow-Up Reminder**:
-   - If any MCP server path changed, remind the user to start a new session in their agent or reload MCP servers so it reconnects at the new location.
+1. `dyson validate` exits 0, `dyson sync --dry-run` shows no unexpected additions or missing entries, and `Vibecode-QOL` is not listed.
+2. In each moved repository, `git -C <path> rev-parse --is-inside-work-tree` says `true` and `git -C <path> rev-parse --abbrev-ref HEAD` names the same branch as before.
+3. Each rebuilt `.venv` imports its packages (`<path>\.venv\Scripts\python.exe -c "import ..."`). Each MCP config parses, and each new `command` exists.
+4. `Vibecode-QOL` and the excluded files are untouched.
+5. Remind the user to open moved projects from their new path, and to start a new session (or reload the MCP servers) if an MCP path changed.

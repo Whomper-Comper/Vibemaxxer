@@ -27,8 +27,12 @@ export const AGENTS = ["antigravity", "claude"];
 const RETIRED_SKILLS = ["antigravity-library"];
 const RETIRED_ACTIONS = ["unify-antigravity-library.md", "clean-computer-and-antigravity.md"];
 
-const HOOK_FILES = ["safety-guard.mjs", "long-work-ping.mjs"];
+const HOOK_FILES = ["user-approval.mjs", "safety-guard.mjs", "long-work-ping.mjs"];
 const CLAUDE_ADAPTER = "claude-hook-adapter.mjs";
+// Claude Code tools the guard checks: commands, file edits, and T3 Code's pull request tools.
+const GUARDED_TOOLS = "Bash|PowerShell|Monitor|Write|Edit|MultiEdit|NotebookEdit|mcp__t3-code__pull_request_create|mcp__t3-code__pull_request_merge";
+// Commits and pull requests are the user's own, so Claude Code adds no credit lines to them.
+const NO_CREDIT = { commit: "", pr: "", sessionUrl: false };
 const BLOCK_START = "<!-- vibemaxxer:start (managed by Agent-Instructions/scripts/sync.mjs) -->";
 const BLOCK_END = "<!-- vibemaxxer:end -->";
 // Matches the start marker of every version, so older installs are updated in place.
@@ -73,6 +77,7 @@ function resolvePaths(opts) {
     shared: path.join(home, ".vibemaxxer"),
     gemini: path.join(home, ".gemini"),
     claude: path.resolve(opts.claudeDir || path.join(home, ".claude")),
+    t3Antigravity: path.join(home, ".t3", "userdata", "providers", "antigravity"),
     runtime: opts.runtime || (fs.existsSync(ant) ? ant : "ant"),
   };
 }
@@ -94,7 +99,7 @@ export function addClaudeHooks(settings, runtime, adapterPath) {
   // Forward slashes work in both shells Claude Code may use for hooks on Windows.
   const hook = (name, timeout) => ({ type: "command", command: `"${slash(runtime)}" "${slash(adapterPath)}" ${name}`, timeout });
   const ours = {
-    PreToolUse: { matcher: "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit", hooks: [hook("safety-guard", 5)] },
+    PreToolUse: { matcher: GUARDED_TOOLS, hooks: [hook("safety-guard", 5)] },
     UserPromptSubmit: { hooks: [hook("long-work-ping", 3)] },
     Stop: { hooks: [hook("long-work-ping", 4)] },
   };
@@ -114,6 +119,14 @@ export function removeClaudeHooks(settings) {
   }
   if (!Object.keys(next.hooks).length) delete next.hooks;
   return next;
+}
+
+/** Turns the credit off unless the user chose something, or takes our choice back. */
+export function setCredit(settings, off) {
+  const ours = JSON.stringify(settings.attribution) === JSON.stringify(NO_CREDIT);
+  if (off && settings.attribution === undefined) settings.attribution = NO_CREDIT;
+  if (!off && ours) delete settings.attribution;
+  return settings;
 }
 
 export function setManagedBlock(existing, block) {
@@ -188,10 +201,11 @@ function addSkills(plan, paths, ...destDir) {
 }
 
 /** The script plus the folder with its modules. */
-function addFinishPush(plan, paths, ...destDir) {
+/** A script that consists of `<name>.mjs` and the folder `<name>/`. */
+function addScript(plan, paths, name, ...destDir) {
   const source = path.join(paths.instructions, "scripts");
-  plan.copy(path.join(source, "finish-push.mjs"), ...destDir, "finish-push.mjs");
-  mirror(plan, path.join(source, "finish-push"), ...destDir, "finish-push");
+  plan.copy(path.join(source, `${name}.mjs`), ...destDir, `${name}.mjs`);
+  mirror(plan, path.join(source, name), ...destDir, name);
 }
 
 function planShared(paths) {
@@ -199,7 +213,8 @@ function planShared(paths) {
   const hooks = path.join(paths.instructions, "hooks");
   for (const h of HOOK_FILES) plan.copy(path.join(hooks, h), "hooks", h);
   plan.copy(path.join(paths.claudeSource, "hooks", CLAUDE_ADAPTER), "hooks", CLAUDE_ADAPTER);
-  addFinishPush(plan, paths, "scripts");
+  addScript(plan, paths, "finish-push", "scripts");
+  addScript(plan, paths, "chompzilla", "scripts");
   plan.copy(path.join(paths.instructions, "scripts", "vibemaxxer.mjs"), "scripts", "vibemaxxer.mjs");
   for (const f of actionFiles(paths)) plan.copy(path.join(paths.actions, f), "actions", f);
   // Lets the installed `vibemaxxer` command find this repository.
@@ -216,10 +231,24 @@ function planAntigravity(paths) {
   addSkills(plan, paths, "config", "skills");
   // Copies at the pre-~/.vibemaxxer locations, for saved prompts and sessions that use them.
   for (const h of HOOK_FILES) plan.copy(path.join(src, "hooks", h), "config", "hooks", h);
-  addFinishPush(plan, paths, "config", "scripts");
+  addScript(plan, paths, "finish-push", "config", "scripts");
   for (const f of actionFiles(paths)) plan.copy(path.join(paths.actions, f), "config", "actions", f);
   for (const f of RETIRED_ACTIONS) plan.drop("config", "actions", f);
   return plan;
+}
+
+/**
+ * Antigravity inside T3 Code runs from a profile folder of its own, which gets the rules and
+ * skills from T3 Code but no hooks.
+ */
+function planAntigravityInT3(paths) {
+  const profiles = fs.existsSync(paths.t3Antigravity) ? fs.readdirSync(paths.t3Antigravity) : [];
+  // Backups go elsewhere: T3 Code would take a folder in here for another profile.
+  const plan = newPlan("antigravity-t3", paths.t3Antigravity, path.join(paths.shared, "backups", "antigravity-t3"));
+  for (const id of profiles.filter((p) => fs.existsSync(path.join(paths.t3Antigravity, p, "config")))) {
+    plan.copy(path.join(paths.instructions, "hooks", "hooks.json"), id, "config", "hooks.json");
+  }
+  return plan.files.length ? [plan] : [];
 }
 
 function planClaude(paths) {
@@ -231,7 +260,7 @@ function planClaude(paths) {
 
   const adapter = path.join(paths.shared, "hooks", CLAUDE_ADAPTER);
   const settings = addClaudeHooks(readJson(path.join(paths.claude, "settings.json")), paths.runtime, adapter);
-  plan.write(JSON.stringify(settings, null, 2) + "\n", "settings.json");
+  plan.write(JSON.stringify(setCredit(settings, true), null, 2) + "\n", "settings.json");
 
   addSkills(plan, paths, "skills");
   for (const f of actionFiles(paths).filter((n) => n.toLowerCase() !== "readme.md")) {
@@ -254,7 +283,7 @@ function planClaudeUninstall(paths) {
   const claudeMd = path.join(paths.claude, "CLAUDE.md");
   const settings = path.join(paths.claude, "settings.json");
   if (fs.existsSync(claudeMd)) plan.write(setManagedBlock(readText(claudeMd), ""), "CLAUDE.md");
-  if (fs.existsSync(settings)) plan.write(JSON.stringify(removeClaudeHooks(readJson(settings)), null, 2) + "\n", "settings.json");
+  if (fs.existsSync(settings)) plan.write(JSON.stringify(setCredit(removeClaudeHooks(readJson(settings)), false), null, 2) + "\n", "settings.json");
   for (const skill of [...fs.readdirSync(path.join(paths.instructions, "skills")), ...RETIRED_SKILLS]) plan.drop("skills", skill);
   for (const f of [...actionFiles(paths), ...RETIRED_ACTIONS]) plan.drop("commands", `vm-${f}`);
   plan.drop("vibemaxxer");
@@ -312,7 +341,7 @@ export function sync(opts) {
   const rulesBytes = fs.statSync(path.join(paths.instructions, "rules", "AGENTS.md")).size;
   const plans = opts.uninstall
     ? [planClaudeUninstall(paths)]
-    : [planShared(paths), ...agents.map((a) => (a === "claude" ? planClaude(paths) : planAntigravity(paths)))];
+    : [planShared(paths), ...agents.flatMap((a) => (a === "claude" ? [planClaude(paths)] : [planAntigravity(paths), ...planAntigravityInT3(paths)]))];
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
   return {
     ok: rulesBytes < RULES_CAP_BYTES,

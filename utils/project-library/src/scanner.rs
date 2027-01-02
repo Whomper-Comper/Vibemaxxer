@@ -5,6 +5,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// How much of the README's first line becomes a new entry's description.
+pub(crate) const README_SUMMARY_CHARS: usize = 160;
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SyncOptions {
     pub prune: bool,
@@ -197,7 +200,7 @@ pub fn read_git_branch(project_dir: &Path) -> Option<String> {
     }
 }
 
-fn should_skip_dir(name: &str, path: &Path) -> bool {
+pub(crate) fn should_skip_dir(name: &str, path: &Path) -> bool {
     if name.starts_with('.') {
         return true;
     }
@@ -214,7 +217,7 @@ fn norm_rel(p: &str) -> String {
     p.replace('/', "\\").trim_matches('\\').to_ascii_lowercase()
 }
 
-fn detect_project(group_id: &str, folder_name: &str, dir: &Path) -> AppEntry {
+pub(crate) fn detect_project(group_id: &str, folder_name: &str, dir: &Path) -> AppEntry {
     let archived = group_id == "archive";
     let mut name = title_case(folder_name);
     let mut description = String::new();
@@ -373,16 +376,8 @@ fn detect_project(group_id: &str, folder_name: &str, dir: &Path) -> AppEntry {
         }
 
         let pkg_dir = pkg_path.parent().unwrap_or(dir);
-        let runner_cmd = if pkg_dir.join("ant.lock").is_file() {
-            runtime = "ANT".to_string();
-            "ant"
-        } else if pkg_dir.join("pnpm-lock.yaml").is_file() {
-            runtime = "Node / pnpm".to_string();
-            "pnpm.cmd"
-        } else {
-            runtime = "Node.js".to_string();
-            "npm.cmd"
-        };
+        let (js_runtime, runner_cmd) = js_runner(pkg_dir);
+        runtime = js_runtime.to_string();
 
         if let Some(scripts) = val.get("scripts").and_then(|v| v.as_object()) {
             for candidate in ["dev", "start", "start:client"] {
@@ -508,6 +503,17 @@ fn detect_project(group_id: &str, folder_name: &str, dir: &Path) -> AppEntry {
     }
 }
 
+/// The runtime of a package.json, and the program that runs its scripts.
+pub(crate) fn js_runner(pkg_dir: &Path) -> (&'static str, &'static str) {
+    if pkg_dir.join("ant.lock").is_file() {
+        ("ANT", "ant")
+    } else if pkg_dir.join("pnpm-lock.yaml").is_file() {
+        ("Node / pnpm", "pnpm.cmd")
+    } else {
+        ("Node.js", "npm.cmd")
+    }
+}
+
 fn find_first_exe(dir: &Path) -> Option<String> {
     if let Ok(entries) = fs::read_dir(dir) {
         for e in entries.flatten() {
@@ -563,22 +569,26 @@ fn infer_dev_url(script_body: Option<&str>) -> Option<String> {
     }
 }
 
+/// False for headings, badges, HTML and empty lines.
+pub(crate) fn is_readme_prose(line: &str) -> bool {
+    !(line.is_empty()
+        || line.starts_with('#')
+        || line.starts_with('<')
+        || line.starts_with('[')
+        || line.starts_with("![")
+        || line == "---")
+}
+
 fn read_readme_summary(dir: &Path) -> Option<String> {
     let raw = fs::read_to_string(dir.join("README.md")).ok()?;
     for line in raw.lines().take(25) {
         let t = line.trim();
-        if t.is_empty()
-            || t.starts_with('#')
-            || t.starts_with('<')
-            || t.starts_with('[')
-            || t.starts_with("![")
-            || t == "---"
-        {
+        if !is_readme_prose(t) {
             continue;
         }
         let clean = t.replace("**", "").replace('`', "");
         if clean.len() >= 12 {
-            return Some(clean.chars().take(160).collect());
+            return Some(clean.chars().take(README_SUMMARY_CHARS).collect());
         }
     }
     None

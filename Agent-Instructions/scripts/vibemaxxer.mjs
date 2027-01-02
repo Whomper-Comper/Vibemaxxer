@@ -30,9 +30,10 @@ function findRepo() {
   return candidates.find((c) => c && fs.existsSync(path.join(c, "Agent-Instructions", "scripts", "sync.mjs"))) || null;
 }
 
-function tool(name) {
-  const installed = path.join(SHARED, "bin", IS_WIN ? `${name}.exe` : name);
-  return fs.existsSync(installed) ? installed : name;
+/** The first of these programs that is installed. */
+function tool(...names) {
+  const installed = names.map((n) => path.join(SHARED, "bin", IS_WIN ? `${n}.exe` : n));
+  return installed.find((p) => fs.existsSync(p)) || names[0];
 }
 
 function run(program, args) {
@@ -63,7 +64,7 @@ async function collectStatus(repo) {
   const [tools, agents, library, repos] = await Promise.all([
     runJson(ant, [path.join(repo, "scripts", "install-tools.mjs"), "status", "--include-gui", "--json"]),
     runJson(ant, [path.join(repo, "Agent-Instructions", "scripts", "sync.mjs"), "--dry-run", "--json"]),
-    run(tool("project-sync"), ["validate"]),
+    run(tool("dyson", "project-sync"), ["validate"]), // project-sync: its old name, until dyson is built
     runJson(tool("radiant"), ["watch", "--only-alerts", "--json"]),
   ]);
 
@@ -81,7 +82,7 @@ async function collectStatus(repo) {
   if (agents.json) {
     for (const r of agents.json.results) {
       const pending = r.written.length + r.removed.length;
-      const name = { shared: "Shared files", antigravity: "Antigravity", claude: "Claude Code" }[r.scope] || r.scope;
+      const name = { shared: "Shared files", antigravity: "Antigravity", "antigravity-t3": "Antigravity in T3", claude: "Claude Code" }[r.scope] || r.scope;
       add(name, pending === 0, pending ? `${pending} file(s) differ; run: vibemaxxer sync` : `in sync (${r.unchanged} files)`, [...r.written, ...r.removed]);
     }
   } else add("Agents", false, failure(agents));
@@ -132,7 +133,7 @@ async function main(argv) {
       console.log(JSON.stringify(report));
     } else {
       for (const c of report.checks) {
-        console.log(`${c.ok ? "ok  " : "FIX "} ${c.name.padEnd(16)} ${c.summary}`);
+        console.log(`${c.ok ? "ok  " : "FIX "} ${c.name.padEnd(18)} ${c.summary}`);
         for (const d of c.details.slice(0, 10)) console.log(`       ${d}`);
         if (c.details.length > 10) console.log(`       ... and ${c.details.length - 10} more`);
       }

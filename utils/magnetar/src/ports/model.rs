@@ -6,6 +6,8 @@ pub struct ProcessInfo {
     pub parent_pid: u32,
     pub name: String,
     pub exe_path: Option<String>,
+    /// In the unit of Windows; unknown for programs this user may not look at.
+    pub started: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,6 +25,8 @@ pub struct ListeningPort {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListReport {
     pub count: usize,
+    /// Ports of Windows itself that are not in the list.
+    pub windows_hidden: usize,
     pub listeners: Vec<ListeningPort>,
 }
 

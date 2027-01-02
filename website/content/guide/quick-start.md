@@ -1,42 +1,49 @@
 ---
 title: Quick Start
-subtitle: Prerequisites, syncing global customizations, and deploying Vibemaxxer CLIs to User PATH.
+subtitle: What you need, and the four commands that set everything up.
 category: Guide
 icon: rocket
 ---
 
-## Prerequisites
+## What You Need
 
-- **Windows 10/11** (PowerShell 5.1+ / CMD)
-- **[ANT JS/TS Runtime](https://antjs.org/)** (`ant` installed at `%USERPROFILE%\.ant\bin\ant.exe` and on `PATH`)
-- **Rust Toolchain** (`rustc` + `cargo`, edition `2024`, `x86_64-pc-windows-msvc`)
-- **Mozilla Firefox** *(default browser preference for UI previews and launcher links)*
+- **Windows 10 or 11**
+- **[ANT](https://antjs.org/)**, which runs the scripts: installed at `%USERPROFILE%\.ant\bin\ant.exe` and on `PATH`
+- **[Rust](https://rustup.rs/)**, a current toolchain for `x86_64-pc-windows-msvc`
+- **[Firefox](https://www.mozilla.org/firefox/)**, where links and previews open by default
 
-## 1. Install Rules, Skills, Hooks & Playbooks
+## Install
 
-One command covers Antigravity and Claude Code, whichever it finds (`--agent` to choose). Never edit the installed copies — edit inside `Agent-Instructions/` or `actions/` and sync:
+In the folder of the repository:
 
 ```powershell [powershell]
 ant .\Agent-Instructions\scripts\sync.mjs --dry-run
 ant .\Agent-Instructions\scripts\sync.mjs
-pharos sync-status --json
+ant .\scripts\install-tools.mjs install --build
+vibemaxxer status
 ```
 
-## 2. Check & Deploy Built CLIs
+1. The first command shows what would be installed, the second installs it: rules, skills, hooks and playbooks for Antigravity and Claude Code, whichever it finds.
+2. The third compiles the commands and puts them on your `PATH`. Add `--include-gui` for the window apps.
+3. Open a new terminal for the last one. It checks that everything is in place.
 
-- ⚡ `ant .\scripts\install-tools.mjs status` — inspect installed binaries in `%USERPROFILE%\.vibemaxxer\bin\`
-- ⚡ `ant .\scripts\install-tools.mjs install` — deploy already-built release CLIs + the `vibemaxxer` and `finish-push` commands to User `PATH`
+Start a new session in each agent afterwards.
 
-::: warning Rule 3 Build Gate
-`install-tools.mjs` never compiles release `.exe`s unless `--build` is explicitly passed. During routine dev/verification, run `cargo run --quiet --manifest-path utils\<tool>\Cargo.toml -- ...` or `tesla run . --changed --json`.
+::: info What changes on your computer
+Shared files go to `%USERPROFILE%\.vibemaxxer\`, rules and skills to `%USERPROFILE%\.gemini\` and `%USERPROFILE%\.claude\`. Files that differ are backed up first, and your own text, hooks and settings stay. Claude Code's credit lines in commits and pull requests are turned off, unless you set them yourself.
 :::
 
-## 3. Run Universal Repo Verification
+## Update
+
+After each `git pull`, run `vibemaxxer sync` from any folder, and `ant .\scripts\install-tools.mjs install --build` if the tools changed.
+
+## First Steps
 
 ```powershell [powershell]
-vibemaxxer status
-tesla run . --changed --json
-tesla hygiene . --json
-pharos tokens .
-radiant map . --budget 120
+radiant map .            # what is in this repository?
+tesla run . --changed    # do the tests still pass?
+pharos tokens .          # what does every chat load?
+dyson setup              # prepare this project for every agent
 ```
+
+All commands: [which one for what](/cli/).

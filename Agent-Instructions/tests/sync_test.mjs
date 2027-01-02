@@ -36,18 +36,18 @@ try {
     const home = newHome(".gemini", ".claude");
     const { report } = sync(home);
     assert.deepEqual(report.agents, ["antigravity", "claude"]);
-    for (const f of ["hooks/safety-guard.mjs", "hooks/claude-hook-adapter.mjs", "scripts/finish-push.mjs", "scripts/vibemaxxer.mjs", "actions/organize-project.md"]) {
+    for (const f of ["hooks/user-approval.mjs", "hooks/safety-guard.mjs", "hooks/claude-hook-adapter.mjs", "scripts/finish-push.mjs", "scripts/vibemaxxer.mjs", "actions/organize-project.md"]) {
       assert.ok(has(home, ".vibemaxxer", f), f);
     }
     assert.match(read(home, ".gemini/config/hooks.json"), /\.vibemaxxer\\\\hooks\\\\safety-guard\.mjs/);
     assert.match(read(home, ".claude/settings.json"), /\.vibemaxxer\/hooks\/claude-hook-adapter\.mjs/);
     assert.ok(has(home, ".gemini/config/skills/project-library/SKILL.md"));
     assert.ok(has(home, ".claude/skills/project-library/SKILL.md"));
-    // Both installed copies of finish-push find their modules.
-    for (const dir of [".vibemaxxer/scripts", ".gemini/config/scripts"]) {
-      const res = spawnSync("ant", [path.join(home, dir, "finish-push.mjs"), "--help"], { encoding: "utf8", windowsHide: true });
-      assert.equal(res.status, 0, res.stderr);
-      assert.match(res.stdout, /audit\|push\|clean/);
+    // Installed scripts find their modules.
+    for (const script of [".vibemaxxer/scripts/finish-push.mjs", ".gemini/config/scripts/finish-push.mjs", ".vibemaxxer/scripts/chompzilla.mjs"]) {
+      const res = spawnSync("ant", [path.join(home, script), "--help"], { encoding: "utf8", windowsHide: true });
+      assert.equal(res.status, 0, `${script}: ${res.stderr}`);
+      assert.match(res.stdout, script.includes("chompzilla") ? /chompzilla db/ : /finish-push/);
     }
     assert.equal(read(home, ".gemini/AGENTS.md"), read(home, ".claude/vibemaxxer/AGENTS.md"));
 
@@ -63,6 +63,22 @@ try {
     const fix = scope(sync(home).report, "antigravity");
     assert.deepEqual(fix.written, ["config/skills/bug-hunt/SKILL.md"]);
     assert.equal(fs.readFileSync(path.join(fix.backup, "config/skills/bug-hunt/SKILL.md"), "utf8"), "edited");
+  }
+
+  // Antigravity inside T3 Code: hooks go into each of its profiles, and nothing else does
+  {
+    const home = newHome(".gemini");
+    const profiles = ".t3/userdata/providers/antigravity";
+    put(home, `${profiles}/abc123/config/mcp_config.json`, "{}");
+    put(home, `${profiles}/abc123/config/hooks.json`, "old");
+    put(home, `${profiles}/unused/notes.txt`, "no profile");
+    const t3 = scope(sync(home).report, "antigravity-t3");
+    assert.deepEqual(t3.written, ["abc123/config/hooks.json"]);
+    assert.equal(read(home, `${profiles}/abc123/config/hooks.json`), read(home, ".gemini/config/hooks.json"));
+    assert.equal(fs.readFileSync(path.join(t3.backup, "abc123/config/hooks.json"), "utf8"), "old");
+    assert.deepEqual(fs.readdirSync(path.join(home, profiles)).sort(), ["abc123", "unused"], "T3 Code would take a backup folder for a profile");
+    assert.deepEqual(scope(sync(home).report, "antigravity-t3").written, []);
+    assert.equal(scope(sync(newHome(".gemini")).report, "antigravity-t3"), undefined);
   }
 
   // 4. One agent only: the other is left alone, and a missing one is created when named

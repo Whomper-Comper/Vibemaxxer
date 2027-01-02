@@ -21,6 +21,8 @@ pub struct AgentHomes {
     /// Files used by every agent (`~/.vibemaxxer`).
     pub shared: PathBuf,
     pub gemini: PathBuf,
+    /// Antigravity inside T3 Code, with a folder for each profile.
+    pub t3_antigravity: PathBuf,
     pub claude: PathBuf,
     /// Claude Code's user-level MCP configuration.
     pub claude_json: PathBuf,
@@ -31,6 +33,7 @@ impl AgentHomes {
         Self {
             shared: home.join(".vibemaxxer"),
             gemini: home.join(".gemini"),
+            t3_antigravity: home.join(".t3/userdata/providers/antigravity"),
             claude: home.join(".claude"),
             claude_json: home.join(".claude.json"),
         }

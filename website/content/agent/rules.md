@@ -1,27 +1,31 @@
 ---
-title: 16 Universal Rules
-subtitle: Token-optimized global instructions (under 10 KB) shared by Antigravity and Claude Code.
-category: Agent Instructions
+title: Rules
+subtitle: One short file that Antigravity and Claude Code load into every chat.
+category: For Agents
 icon: file-text
 ---
 
-Source of truth: `Agent-Instructions/rules/AGENTS.md` (installed to `%USERPROFILE%\.gemini\` and `%USERPROFILE%\.claude\`).
+The source is [`Agent-Instructions/rules/AGENTS.md`](https://github.com/Whomper-Comper/Vibemaxxer/blob/main/Agent-Instructions/rules/AGENTS.md). `vibemaxxer sync` installs it for each agent.
 
-| Rule | Summary |
+| Topic | In short |
 | --- | --- |
-| **1. Project Context First** | Read `AGENTS.md`, `README.md`, `HANDOFF.md` & check `git status` on new chats |
-| **2. Local Git vs. Push** | Local Git allowed; push to GitHub only when explicitly requested (or `"work is finished"`) |
-| **3. EXE Build Gate** | Release `.exe`/installer builds blocked unless explicitly requested (or `"work is finished"`) |
-| **4. `"optimize and bughunt"`** | Full local audit, fix, non-EXE verify & measured timings authorization |
-| **5. Docs Sync Before Push** | Update `README.md`, docs & project `AGENTS.md` before every authorized push |
-| **6. Chat Style & Token Economy** | Short plain replies by default; detailed plans, docs, handoffs & `Delete-Request`s |
-| **7. ANT JS/TS Default** | Default to `ant` for JS/TS scripts & packages (`ant.lock`) |
-| **8. Session Handoff** | Write `HANDOFF.md`, clean unambiguous temps, list uncertain items in `Delete-Request` |
-| **9. Verify Before "Done"** | Run scoped checks via `tesla`/`cargo`/`ant`; use Vibemaxxer CLIs |
-| **10. Scope & Secrets Hygiene** | Keep edits scoped; never print, log, or commit `.env`/tokens/keys |
-| **11. 2-Strike Fast-Fail** | After 2 consecutive failures, stop guessing and read actual error/source/docs |
-| **12. Windows, PS 5.1 & Firefox** | Use `;` + `$LASTEXITCODE`, check ports with `magnetar`, prefer Firefox |
-| **13. Dependency Hygiene** | Prefer runtime/stdlib APIs; keep lockfiles clean |
-| **14. Discord Pings** | A hook pings you when long tasks end; the policy files stay off limits to agents |
-| **15. Pure-Black UI & Clean Copy** | `#070708`/`#111114`/`#15151a`, `1px` borders, `0px`–`4px` corners, zero glow, and natural product copy (no prompt/reference meta-leaks) |
-| **16. Library & Actions Sync** | Every agent shares one projects folder, `%USERPROFILE%\Downloads\Projects\<group>\`, kept in step with `project-sync` |
+| **Know the project first** | Check `git status` and the project's instructions before changing anything, and read nothing twice |
+| **Git** | Local commits are fine. Pushing needs your word, except for changes to documentation only. No AI credit in commits |
+| **EXE builds** | Only when you ask for one |
+| **"Optimize and bughunt"** | Permission to find, fix and verify problems without asking about each step |
+| **Docs** | Updated before every push, in the same commit |
+| **Replies** | Short and plain: what changed, whether the checks passed, what you need to decide |
+| **JavaScript and TypeScript** | Run with ANT |
+| **Handoffs and cleanup** | `HANDOFF.md` for the next chat. Uncertain files are listed for you, never deleted |
+| **Verify** | Nothing is "done" without a real check |
+| **Scope and secrets** | Only what you asked for, and no secrets in output or commits |
+| **Two strikes** | After two failures, stop guessing and find the cause |
+| **Windows** | Commands that work in PowerShell 5.1, free ports, Firefox |
+| **Dependencies** | Built-in features before new packages |
+| **Discord** | Pings come from a hook; policy files are off limits |
+| **Design** | Flat black, thin borders, square corners, natural wording |
+| **Projects folder** | One folder for every agent, kept up to date with [Dyson](/cli/dyson) |
+
+## "Work Is Finished"
+
+Reply with these words when you are happy with a result. The agent then builds the final EXE if the project has one, updates the docs, pushes to GitHub and clears build files. It still asks before it deletes logs or worktrees.

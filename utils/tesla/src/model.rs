@@ -21,7 +21,7 @@ impl RunMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StackKind {
     Rust,
@@ -41,6 +41,19 @@ impl StackKind {
             Self::Python => "python",
             Self::AgentInstructions => "agent_instructions",
             Self::Custom => "custom",
+        }
+    }
+
+    /// The stack that `--only <name>` means.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().replace('-', "_").as_str() {
+            "rust" => Some(Self::Rust),
+            "ant" => Some(Self::Ant),
+            "node" => Some(Self::Node),
+            "python" => Some(Self::Python),
+            "agent_instructions" | "agent" | "agents" | "hooks" => Some(Self::AgentInstructions),
+            "custom" => Some(Self::Custom),
+            _ => None,
         }
     }
 }
@@ -178,6 +191,9 @@ pub struct RunReport {
     pub mode: RunMode,
     pub duration_ms: u64,
     pub overall_ok: bool,
+    /// Why no check ran, when none did. `overall_ok` then only covers hygiene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_checks: Option<String>,
     pub totals: RunTotals,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<TargetInfo>,
@@ -185,6 +201,9 @@ pub struct RunReport {
     pub checks: Vec<CheckOutcome>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hygiene_findings: Vec<HygieneFinding>,
+    /// Keeps the text report from calling a scan clean that never ran.
+    #[serde(skip)]
+    pub hygiene_ran: bool,
 }
 
 impl RunReport {
@@ -212,6 +231,10 @@ impl RunReport {
 
         let has_hard_fail = totals.failed > 0 || totals.timed_out > 0 || hygiene_errors > 0;
         let has_strict_warn = strict && (totals.warned > 0 || hygiene_warns > 0);
+        // A missing tool skips a check; if that happened to all of them, nothing was tested.
+        if !self.checks.is_empty() && totals.skipped == self.checks.len() {
+            self.no_checks = Some("every check was skipped".to_string());
+        }
         self.totals = totals;
         self.overall_ok = !has_hard_fail && !has_strict_warn;
     }

@@ -1,21 +1,18 @@
 ---
-title: 4 Plan-First Action Playbooks
-subtitle: Copy-paste starter prompts shared by every agent in %USERPROFILE%\.vibemaxxer\actions\.
-category: Agent Instructions
+title: Playbooks
+subtitle: Step-by-step plans for bigger jobs. You see the plan before anything is moved or deleted.
+category: For Agents
 icon: play
 ---
 
-Every playbook runs **plan-first (`/plan`)** — inspecting read-only and presenting tiered approval before moving, modifying, or deleting files.
-
-| Action Playbook | What It Does | Trigger |
+| Playbook | What it does | Just say |
 | --- | --- | --- |
-| `unify-project-library.md` | Discovers scattered projects, groups into `%USERPROFILE%\Downloads\Projects\<group>\`, repairs `.venv`/MCP/paths & syncs `library.json` | *"unify my projects"* |
-| `organize-project.md` | Minimal-churn repo reorganization (`git mv`, docs/`.gitignore`, 3-tier `Delete-Request`) | *"organize this project"* |
-| `clean-computer-and-agents.md` | Tiered Windows/dev caches, surgical Rust `target/` (preserves release `.exe`s) & old agent data | *"free disk space"* |
-| `duplicate-and-tidiness-audit.md` | Strictly read-only BLAKE3 duplicate, empty folder/file & `.bak` audit via `czkawka-lite-cli` | *"find duplicate files"* |
+| `clean-computer-and-agents.md` | Frees disk space from builds, caches and old agent data. Keeps release EXEs and your chats. | *"free disk space"* |
+| `duplicate-and-tidiness-audit.md` | Finds duplicate files, empty folders and old backups. Deletes nothing. | *"find duplicate files"* |
+| `organize-project.md` | Gives one messy project a clear layout and keeps Git history and imports working. | *"organize this project"* |
+| `unify-project-library.md` | Gathers scattered projects in one folder, repairs their paths and lists them in `library.json`. | *"unify my projects"* |
 
-In Claude Code, each playbook is also a command, such as `/vm-organize-project`. Direct invocation example:
+They are installed in `%USERPROFILE%\.vibemaxxer\actions\`. You can also start one directly:
 
-```text
-/plan Follow %USERPROFILE%\.vibemaxxer\actions\clean-computer-and-agents.md
-```
+- In Claude Code, each is a command, such as `/vm-organize-project`.
+- In Antigravity, write `/plan Follow %USERPROFILE%\.vibemaxxer\actions\organize-project.md`.

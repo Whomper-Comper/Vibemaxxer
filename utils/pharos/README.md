@@ -1,22 +1,30 @@
 # Pharos
 
-100% read-only pure-Rust diagnostics CLI for `.env` key diffing, sync checks for each coding agent, toolchain/MCP/`.venv` health, and prompt token auditing.
-
-## Commands
+Read-only checks of your setup: `.env` keys, installed agent files, tools, and what each agent loads into every conversation.
 
 ```powershell
-# Secret-safe .env vs .env.example key diff (never prints or stores values)
-pharos env . --json
+# Which keys differ between .env and .env.example? Values are never shown or stored.
+pharos env .
 
-# Compare this repository with what is installed (default: every agent found)
-pharos sync-status --json
+# Do the installed files match this repository? (default: every agent found)
+pharos sync-status
 pharos sync-status --agent claude
 
-# Toolchain, Git noreply email, MCP server paths (Antigravity and Claude Code), and .venv health check
-pharos doctor . --json
-pharos doctor . --scan-library --json
+# Tools, Git e-mail address, MCP server paths and .venv folders
+pharos doctor .
+pharos doctor . --scan-library
 
 # What each agent loads into every conversation, and its cost
 pharos tokens .
-pharos tokens . --json
 ```
+
+People and agents read the plain text; `--json` is for scripts. `env`, `sync-status` and `doctor` exit with 1 when they find a problem.
+
+`sync-status` compares four places, as far as they exist. `vibemaxxer sync` repairs what differs.
+
+| Name | Folder |
+| :--- | :--- |
+| `shared` | `~/.vibemaxxer`, used by every agent |
+| `antigravity` | `~/.gemini` |
+| `antigravity-t3` | Antigravity's profiles inside T3 Code, `~/.t3/userdata/providers/antigravity` |
+| `claude` | `~/.claude` |

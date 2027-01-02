@@ -48,10 +48,13 @@ pub fn check_sync_status(
 
     let mut scopes = vec![check_shared(&source, &repo, &homes.shared)?];
     for agent in agents {
-        scopes.push(match agent {
-            Agent::Antigravity => check_antigravity(&source, &repo, &homes.gemini)?,
-            Agent::Claude => check_claude(&source, &repo, &homes.claude)?,
-        });
+        match agent {
+            Agent::Antigravity => {
+                scopes.push(check_antigravity(&source, &repo, &homes.gemini)?);
+                scopes.extend(check_antigravity_in_t3(&source, &homes.t3_antigravity)?);
+            }
+            Agent::Claude => scopes.push(check_claude(&source, &repo, &homes.claude)?),
+        }
     }
     Ok(SyncStatusReport {
         source: source.to_string_lossy().replace('\\', "/"),
@@ -63,8 +66,13 @@ pub fn check_sync_status(
     })
 }
 
-const HOOKS: [&str; 2] = ["safety-guard.mjs", "long-work-ping.mjs"];
+const HOOKS: [&str; 3] = [
+    "user-approval.mjs",
+    "safety-guard.mjs",
+    "long-work-ping.mjs",
+];
 const CLAUDE_ADAPTER: &str = "claude-hook-adapter.mjs";
+const ADAPTER_PATH: &str = ".vibemaxxer/hooks/claude-hook-adapter.mjs";
 
 struct Checker<'a> {
     target: &'a Path,
@@ -126,17 +134,24 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
-    /// `finish-push.mjs` and the folder with its modules.
-    fn finish_push(&mut self, source: &Path, prefix: &str) -> Result<()> {
+    fn hooks(&mut self, source: &Path, prefix: &str) -> Result<()> {
+        for hook in HOOKS {
+            self.same(&source.join("hooks").join(hook), format!("{prefix}/{hook}"))?;
+        }
+        Ok(())
+    }
+
+    fn claude_adapter(&mut self, repo: &Path, prefix: &str) -> Result<()> {
+        let adapter = repo.join("claude/hooks").join(CLAUDE_ADAPTER);
+        self.same(&adapter, format!("{prefix}/{CLAUDE_ADAPTER}"))
+    }
+
+    /// `<name>.mjs` and the folder `<name>` with its modules.
+    fn script(&mut self, source: &Path, name: &str, prefix: &str) -> Result<()> {
         let scripts = source.join("scripts");
-        self.same(
-            &scripts.join("finish-push.mjs"),
-            format!("{prefix}/finish-push.mjs"),
-        )?;
-        self.folder(
-            &scripts.join("finish-push"),
-            &format!("{prefix}/finish-push"),
-        )
+        let file = format!("{name}.mjs");
+        self.same(&scripts.join(&file), format!("{prefix}/{file}"))?;
+        self.folder(&scripts.join(name), &format!("{prefix}/{name}"))
     }
 
     fn done(mut self) -> SyncScope {
@@ -149,14 +164,13 @@ impl<'a> Checker<'a> {
 
 fn check_shared(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> {
     let mut c = Checker::new("shared", target);
-    for hook in HOOKS {
-        c.same(&source.join("hooks").join(hook), format!("hooks/{hook}"))?;
+    c.hooks(source, "hooks")?;
+    c.claude_adapter(repo, "hooks")?;
+    c.script(source, "finish-push", "scripts")?;
+    // Older checkouts do not have it.
+    if source.join("scripts/chompzilla.mjs").is_file() {
+        c.script(source, "chompzilla", "scripts")?;
     }
-    c.same(
-        &repo.join("claude").join("hooks").join(CLAUDE_ADAPTER),
-        format!("hooks/{CLAUDE_ADAPTER}"),
-    )?;
-    c.finish_push(source, "scripts")?;
     c.same(
         &source.join("scripts/vibemaxxer.mjs"),
         "scripts/vibemaxxer.mjs".to_string(),
@@ -164,6 +178,12 @@ fn check_shared(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> 
     for name in action_files(repo) {
         c.same(&repo.join("actions").join(&name), format!("actions/{name}"))?;
     }
+    // Tells the installed `vibemaxxer` command where this repository is.
+    c.matches("source.json".to_string(), |bytes| {
+        let info: Value = serde_json::from_slice(bytes).unwrap_or_default();
+        let named = info["repo"].as_str().map(fs::canonicalize);
+        named.is_some_and(|dir| dir.is_ok_and(|d| strip_verbatim(d) == repo))
+    });
     Ok(c.done())
 }
 
@@ -176,13 +196,8 @@ fn check_antigravity(source: &Path, repo: &Path, target: &Path) -> Result<SyncSc
     )?;
     c.skills(source, "config/skills")?;
     // Copies kept at the locations used before ~/.vibemaxxer.
-    for hook in HOOKS {
-        c.same(
-            &source.join("hooks").join(hook),
-            format!("config/hooks/{hook}"),
-        )?;
-    }
-    c.finish_push(source, "config/scripts")?;
+    c.hooks(source, "config/hooks")?;
+    c.script(source, "finish-push", "config/scripts")?;
     for name in action_files(repo) {
         c.same(
             &repo.join("actions").join(&name),
@@ -190,6 +205,19 @@ fn check_antigravity(source: &Path, repo: &Path, target: &Path) -> Result<SyncSc
         )?;
     }
     Ok(c.done())
+}
+
+/// T3 Code gives its Antigravity profiles the rules and skills, but no hooks. `None` when there
+/// is no such profile.
+fn check_antigravity_in_t3(source: &Path, target: &Path) -> Result<Option<SyncScope>> {
+    let mut c = Checker::new("antigravity-t3", target);
+    for id in sorted_names(target, |profile| profile.join("config").is_dir()) {
+        c.same(
+            &source.join("hooks/hooks.json"),
+            format!("{id}/config/hooks.json"),
+        )?;
+    }
+    Ok(Some(c.done()).filter(|scope| scope.checked_files > 0))
 }
 
 fn check_claude(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> {
@@ -210,16 +238,9 @@ fn check_claude(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> 
             && text.contains("vibemaxxer/AGENTS.md")
             && text.contains("vibemaxxer/CLAUDE-OVERLAY.md")
     });
+    let installer = fs::read_to_string(source.join("scripts/sync.mjs")).unwrap_or_default();
     c.matches("settings.json".to_string(), |bytes| {
-        serde_json::from_slice::<Value>(bytes).is_ok_and(|settings| {
-            ["PreToolUse", "UserPromptSubmit", "Stop"]
-                .iter()
-                .all(|event| {
-                    settings["hooks"][event]
-                        .to_string()
-                        .contains(".vibemaxxer/hooks/claude-hook-adapter.mjs")
-                })
-        })
+        serde_json::from_slice(bytes).is_ok_and(|settings| has_our_settings(&settings, &installer))
     });
     for name in action_files(repo) {
         if !name.eq_ignore_ascii_case("readme.md") {
@@ -229,7 +250,24 @@ fn check_claude(source: &Path, repo: &Path, target: &Path) -> Result<SyncScope> 
             });
         }
     }
+    // Sessions that are still open use the hooks at their previous location.
+    c.hooks(source, "vibemaxxer/hooks")?;
+    c.claude_adapter(repo, "vibemaxxer/hooks")?;
     Ok(c.done())
+}
+
+/// Our hooks, and some choice about the credit lines in commits. The list of guarded tools must
+/// be the one in `installer`: with an older list, the guard would miss commands.
+fn has_our_settings(settings: &Value, installer: &str) -> bool {
+    let ours = |event: &str| {
+        let mut entries = settings["hooks"][event].as_array()?.iter();
+        entries.find(|e| e["hooks"].to_string().contains(ADAPTER_PATH))
+    };
+    let tools = ours("PreToolUse").and_then(|e| e["matcher"].as_str());
+    tools.is_some_and(|tools| installer.contains(&format!("\"{tools}\"")))
+        && ours("UserPromptSubmit").is_some()
+        && ours("Stop").is_some()
+        && settings.get("attribution").is_some()
 }
 
 fn action_files(repo: &Path) -> Vec<String> {

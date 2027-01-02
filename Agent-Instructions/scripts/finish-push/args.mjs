@@ -2,11 +2,12 @@
 
 export function usageText() {
   return `Usage:
-  ant finish-push.mjs <audit|push|clean> [options]
+  ant finish-push.mjs <audit|push|ci|clean> [options]
 
 Subcommands:
   audit                      Read-only status, hygiene check, and build/log/worktree cleanup audit.
   push                       Pre-check, stage, commit with title/summary, push, and cleanup audit.
+  ci                         Wait for GitHub Actions runs on a commit (exit 0 pass, 1 fail, 3 pending/none).
   clean                      Delete user-approved categories (--builds, --logs, --worktrees, --all).
 
 Push Options:
@@ -34,6 +35,13 @@ Push Options:
   --dry-run, -n              Preview without mutating Git or disk
   --json                     Emit compact JSON to stdout
 
+CI Options:
+  --commit <sha>             Commit SHA or ref to check (default: HEAD)
+  --timeout <seconds>        Max wait in positive integer seconds (default: 110)
+  --repo <dir>               Target repository directory (default: cwd)
+  --remote <name>            Remote name (default: tracked upstream remote or origin)
+  --json                     Emit compact JSON to stdout
+
 Clean Options:
   --repo <dir>               Target repository directory (default: cwd)
   --builds                   Clean Rust target/debug + release intermediates + untracked build caches
@@ -56,6 +64,8 @@ export function parseArgs(argv) {
     noStage: false,
     remote: "",
     branch: "",
+    commit: "",
+    timeoutSecs: 110,
     skipHygiene: false,
     strictHygiene: false,
     strictEmail: false,
@@ -81,6 +91,8 @@ export function parseArgs(argv) {
     "--paths",
     "--remote",
     "--branch",
+    "--commit",
+    "--timeout",
     "--pr-base",
   ]);
 
@@ -146,7 +158,17 @@ export function parseArgs(argv) {
         }
       } else if (token === "--remote") opts.remote = val;
       else if (token === "--branch") opts.branch = val;
-      else if (token === "--pr-base") opts.prBase = val;
+      else if (token === "--commit") opts.commit = val;
+      else if (token === "--timeout") {
+        if (!/^\d+$/.test(val.trim())) {
+          throw new Error(`Invalid --timeout value '${val}': must be a positive integer number of seconds.`);
+        }
+        const parsed = Number(val.trim());
+        if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+          throw new Error(`Invalid --timeout value '${val}': must be a positive integer number of seconds.`);
+        }
+        opts.timeoutSecs = parsed;
+      } else if (token === "--pr-base") opts.prBase = val;
     } else if (token.startsWith("-")) {
       throw new Error(`Unknown flag: ${token}`);
     } else if (!opts.subcommand) {

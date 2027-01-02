@@ -1,77 +1,85 @@
-# Project Library (`utils/project-library`)
+# Project Library
 
-Pure-Rust native Windows desktop launcher (`egui`/`eframe 0.38`) and manifest sync CLI for the projects folder that all your coding agents share (default `%USERPROFILE%\Downloads\Projects`).
+Looks after the projects folder that all your coding agents share, by default `%USERPROFILE%\Downloads\Projects`. Two programs use the list of projects in its `library.json`:
 
-Includes an optional (enabled by default) unified **`LIBRARY | BOT PANEL`** workspace powered by [`utils/local-bot-control-panel`](../local-bot-control-panel/), while allowing both apps to be built and run independently.
+- **`dyson`**: a command for you and your coding agents
+- **`project-library`**: a Windows app that starts and stops your projects
 
-## Features
+## `dyson`
 
-- **`project-library` (GUI)** — Native Windows app (`windows_subsystem = "windows"`) with:
-  - Rule 15 sleek, flat, square pure-black UI (`#070708` canvas, `#111114` panels, `1px` hairline borders, zero glow)
-  - **Unified Workspace Switcher (`LIBRARY | BOT PANEL`)**: Switch seamlessly between launching local coding projects and managing local Windows / remote Oracle VM Discord bots in one window (`--view library` or `--view bots`), plus a quick **`OPEN IN BOT PANEL`** button on Discord bot entries
-  - **Decoupled Build Option**: Compile pure Project Library without the bot panel via `cargo check --no-default-features`
-  - Grouped project sidebar (`AI & Agents`, `Discord Bots & Tools`, `Web Apps`, `Utilities & Tools`, `Games & Mods`, `Archive`, plus auto-discovered custom groups)
-  - Search (`/`) and filters (`ALL`, `RUNNING`, `PINNED`, `ARCHIVE`), keyboard navigation (`↑`/`↓`, `Enter` Play/Stop, `F5` Sync)
-  - Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) process-tree management across both Library apps and Local Bots so closing the window never leaks orphaned processes
-  - Live stdout/stderr console viewer, Firefox browser launch integration, and ~1s hot-reload of `library.json`
-- **`project-sync` (CLI)** — Non-destructive scanner and validator used by developers and AI agents to keep `library.json` in sync with disk folders without erasing custom launch profiles or pin state.
+```powershell
+# What is there, and is library.json sound?
+dyson list
+dyson list --group web-apps
+dyson validate
 
-## Root Resolution Order
+# Read the folders into library.json; your launch profiles and pins stay
+dyson sync --dry-run
+dyson sync
+dyson sync --prune              # also drops projects whose folder is gone
 
-Both binaries resolve the library root directory in this order:
-1. `--root <DIR>` CLI flag
+# Give a project the files coding agents need (default: the current folder)
+dyson setup "D:\Projects\tools\my app" --dry-run
+dyson setup "D:\Projects\tools\my app"
+
+# Add or change how a project starts
+dyson set-profile --id web-apps/my-app --name "Dev" --cmd ant --args dev --url http://localhost:3000 --make-default
+
+# Move the whole projects folder
+dyson relocate --to "D:\Projects" --dry-run
+dyson relocate --to "D:\Projects"
+```
+
+People and agents read the plain text. `list` and `setup` also have `--json` for scripts; an agent would pay several times as many tokens for it.
+
+The older names `project-sync` and `antigravity-sync` still work after installation.
+
+### `dyson setup`
+
+Adds the files that are missing and never changes one that exists:
+
+| File | Contents |
+| :--- | :--- |
+| `AGENTS.md` | What the project is, its commands and its folders. A draft to complete |
+| `CLAUDE.md` | Imports `AGENTS.md`, so Claude Code reads the same instructions |
+| `t3.json` | The commands that run and test the project. T3 Code offers them in the project's action menu under "From t3.json", where one click imports each |
+
+- The facts come from the project's entry in `library.json`, its README and its files. What cannot be seen there is left out.
+- The commands work in Windows PowerShell 5.1 and in PowerShell 7. They put the folder and the variables they change back afterwards, because T3 Code uses the same terminal again.
+- Variables and arguments that look like secrets are never copied. A note names what was left out and why.
+
+### `dyson relocate`
+
+Renames the folder on the same drive and leaves a link at the old path, so shortcuts, virtual environments and MCP settings keep working. It updates `library.json` and lists other files that still name the old path. It stops if a program is running from the folder, and undoes the move if a step fails.
+
+## The app
+
+- Shows your projects by group. Search with `/`, move with `↑` and `↓`, start or stop with `Enter`, sync with `F5`. Filters show only running, pinned or archived projects.
+- Shows the output of running projects and opens their address in Firefox.
+- Ends everything it started, child processes included, when you close the window.
+- Notices changes to `library.json` within about a second.
+- `LIBRARY | BOT PANEL` switches to the [Bot Control Panel](../local-bot-control-panel/README.md) for Discord bots on this computer or a server. `project-library --view bots` starts there.
+
+The older name `antigravity-library` still works after installation.
+
+## Where the projects folder is
+
+The first match counts:
+
+1. `--root <folder>`
 2. `VIBEMAXXER_PROJECTS_DIR`, then `ANTIGRAVITY_ROOT` (older name)
-3. Nearest ancestor (up to 4 levels) of the executable or current working directory containing `library.json`
-4. `%USERPROFILE%\Downloads\Projects`, then the earlier default `%USERPROFILE%\Downloads\Antigravity`
+3. the nearest folder with a `library.json`, looking up from the program and from the current folder (4 levels)
+4. `%USERPROFILE%\Downloads\Projects`, then `%USERPROFILE%\Downloads\Antigravity` (older default)
 
-The other Vibemaxxer tools use the same environment variables and default folders (`utils/toolkit-core`).
+The other tools use the same variables and default folders (`utils/toolkit-core`).
 
-## Moving the Projects Folder
+`dyson sync` skips a folder that contains an empty file named `.libraryignore`. Keep secrets out of `library.json`.
 
-```powershell
-project-sync relocate --to "%USERPROFILE%\Downloads\Projects" --dry-run
-project-sync relocate --to "%USERPROFILE%\Downloads\Projects"
-```
-
-Renames the folder on the same drive, leaves a link at the old path so existing shortcuts, virtual environments and MCP settings keep working, updates `library.json`, and lists other files that still name the old path. It refuses to run while a program is running from the folder, and undoes the move if a step fails.
-
-The older command names `antigravity-library` and `antigravity-sync` still work after installation.
-
-## Build & Commands
+## Development
 
 ```powershell
-# Type-check unified build (default) and decoupled Library-only build
-cargo check
-cargo check --no-default-features
-
-# Run unit & process-tree tests
+cargo run --bin dyson -- list          # try it without installing
 cargo test
-
-# Build release GUI + CLI binaries
-cargo build --release
-
-# Scan group folders and sync library.json (non-destructive)
-..\target\release\project-sync.exe sync
-
-# Preview sync without writing library.json
-..\target\release\project-sync.exe sync --dry-run
-
-# Remove entries whose folders were deleted
-..\target\release\project-sync.exe sync --prune
-
-# Validate library.json schema, group IDs, relative paths, and profiles
-..\target\release\project-sync.exe validate
-
-# List registered projects (human table or JSON)
-..\target\release\project-sync.exe list
-..\target\release\project-sync.exe list --group web-apps --json
-
-# Launch the unified desktop GUI (Library view or directly in Bot Panel view)
-..\target\release\project-library.exe
-..\target\release\project-library.exe --view bots
+cargo clippy --all-targets -- -D warnings
+cargo check --no-default-features      # the app without the bot panel
 ```
-
-## Conventions
-
-- Place an empty `.libraryignore` file inside any non-project companion subfolder so `project-sync` skips it.
-- Keep `relative_path` relative to `settings.root_dir` (`<group>\<project>`). Never store `.env` secrets or API keys inside `library.json`.

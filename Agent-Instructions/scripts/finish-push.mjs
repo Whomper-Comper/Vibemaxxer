@@ -8,6 +8,7 @@
  * Subcommands:
  *   audit  Read-only repo status, hygiene check, and cleanup inventory (builds, logs, worktrees).
  *   push   Hygiene check, stage, commit (with agent-written title/summary), push, and post-push audit.
+ *   ci     Wait for GitHub Actions runs on a commit (exit 0 pass, 1 fail, 3 pending/none).
  *   clean  Execute explicitly requested cleanup categories (--builds, --logs, --worktrees, --all).
  */
 
@@ -18,16 +19,18 @@ import {
   runHygieneChecks,
   runScopedTests,
 } from "./finish-push/checks.mjs";
+import { pollCiRuns, resolveCommitSha } from "./finish-push/ci.mjs";
 import { executeCleanup, runCleanupAudit, sanitizeAuditForOutput } from "./finish-push/cleanup.mjs";
 import {
   emitFailure,
   emitOutput,
   printHumanAudit,
+  printHumanCi,
   printHumanClean,
   printHumanPush,
 } from "./finish-push/output.mjs";
 import { buildCommitMessage, handleOptionalPr } from "./finish-push/publish.mjs";
-import { resolveRepoInfo } from "./finish-push/repo.mjs";
+import { parseGithubSlug, resolveRepoInfo } from "./finish-push/repo.mjs";
 import { git, normRel, normSlashes } from "./finish-push/util.mjs";
 
 function handleAudit(opts) {
@@ -259,6 +262,68 @@ function handlePush(opts) {
   emitOutput(report, opts, printHumanPush);
 }
 
+async function handleCi(opts) {
+  const info = resolveRepoInfo(opts.repo, opts.remote, "");
+  if (!info.remoteExists) {
+    emitFailure(
+      `Remote '${info.remote}' is not configured in this repository.`,
+      { action: "ci", repo: normSlashes(info.repoRoot) },
+      opts,
+      2
+    );
+  }
+  const slug = parseGithubSlug(info.remoteUrl);
+  if (!slug) {
+    emitFailure(
+      `Remote '${info.remote}' (${info.remoteUrl}) is not a GitHub repository.`,
+      { action: "ci", repo: normSlashes(info.repoRoot) },
+      opts,
+      2
+    );
+  }
+  const shaRes = resolveCommitSha(info.repoRoot, opts.commit);
+  if (!shaRes.ok) {
+    emitFailure(shaRes.error, { action: "ci", repo: normSlashes(info.repoRoot), slug }, opts, 2);
+  }
+
+  const result = await pollCiRuns({
+    slug,
+    sha: shaRes.sha,
+    timeoutMs: opts.timeoutSecs * 1000,
+  });
+
+  if (result.status === "error") {
+    emitFailure(
+      result.error,
+      {
+        action: "ci",
+        status: "error",
+        repo: normSlashes(info.repoRoot),
+        slug,
+        commit: shaRes.sha,
+        elapsed_secs: result.elapsedSecs,
+      },
+      opts,
+      result.exitCode
+    );
+  }
+
+  const report = {
+    ok: result.ok,
+    action: "ci",
+    status: result.status,
+    repo: normSlashes(info.repoRoot),
+    slug,
+    commit: shaRes.sha,
+    elapsed_secs: result.elapsedSecs,
+    runs: result.runs,
+    failures: result.failures,
+  };
+
+  emitOutput(report, opts, printHumanCi);
+  if (result.exitCode !== 0) process.exit(result.exitCode);
+}
+
 function handleClean(opts) {
   if (!opts.cleanBuilds && !opts.cleanLogs && !opts.cleanWorktrees) {
     emitFailure(
@@ -283,7 +348,7 @@ function handleClean(opts) {
   if (!cleanResult.preserved_exes_verified) process.exit(1);
 }
 
-function main() {
+async function main() {
   let opts;
   try {
     opts = parseArgs(process.argv);
@@ -300,13 +365,17 @@ function main() {
   try {
     if (opts.subcommand === "audit") handleAudit(opts);
     else if (opts.subcommand === "push") handlePush(opts);
+    else if (opts.subcommand === "ci") await handleCi(opts);
     else if (opts.subcommand === "clean") handleClean(opts);
     else {
-      emitFailure(`Unknown subcommand '${opts.subcommand}'. Expected: audit, push, clean.`, {}, opts, 2);
+      emitFailure(`Unknown subcommand '${opts.subcommand}'. Expected: audit, push, ci, clean.`, {}, opts, 2);
     }
   } catch (err) {
     emitFailure(String(err && err.message ? err.message : err), { action: opts.subcommand }, opts, 1);
   }
 }
 
-main();
+main().catch((err) => {
+  const wantsJson = process.argv.includes("--json");
+  emitFailure(String(err && err.message ? err.message : err), {}, { json: wantsJson }, 1);
+});

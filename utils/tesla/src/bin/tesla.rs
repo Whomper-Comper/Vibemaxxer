@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::fs;
 use std::io::{self, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 use tesla::config::{CONFIG_FILE_NAME, TeslaConfig};
@@ -53,7 +53,8 @@ struct RunArgs {
     #[arg(long, value_enum, default_value_t = ModeArg::Standard)]
     mode: ModeArg,
 
-    /// Restrict to comma-separated stacks (rust,ant,node,python,agent_instructions,custom)
+    /// Only these comma-separated stacks: rust,ant,node,python,agent_instructions,custom.
+    /// `ant` also covers the Agent-Instructions suites and custom checks that ANT runs
     #[arg(long, value_delimiter = ',')]
     only: Vec<String>,
 
@@ -61,7 +62,7 @@ struct RunArgs {
     #[arg(long, value_delimiter = ',')]
     skip: Vec<String>,
 
-    /// Only run targets whose relative path contains this substring
+    /// Only targets whose relative path (or custom check name) contains this text
     #[arg(long)]
     filter: Option<String>,
 
@@ -85,7 +86,7 @@ struct RunArgs {
     #[arg(long)]
     no_hygiene: bool,
 
-    /// Compact JSON output (minimal token footprint for AI agents)
+    /// JSON for scripts; the plain text says the same in fewer tokens
     #[arg(long)]
     json: bool,
 
@@ -167,6 +168,15 @@ enum Commands {
     },
 }
 
+/// The absolute folder to work on. A mistyped one is an error, not a project without tests.
+fn resolve_root(path: &Path) -> Result<PathBuf> {
+    if !path.is_dir() {
+        anyhow::bail!("not a folder: {}", path.display());
+    }
+    let abs = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    Ok(strip_verbatim_prefix(abs))
+}
+
 fn read_log_input(file: Option<PathBuf>) -> Result<(String, String)> {
     match file {
         Some(p) if p.as_os_str() != "-" => {
@@ -205,14 +215,13 @@ fn run_cli() -> Result<bool> {
     match cli.command {
         Commands::Run(args) => {
             let started = Instant::now();
-            let root = strip_verbatim_prefix(
-                fs::canonicalize(&args.path).unwrap_or_else(|_| args.path.clone()),
-            );
+            let root = resolve_root(&args.path)?;
             let config = TeslaConfig::load_or_default(&root)?;
             let tools = ToolAvailability::detect();
             let mode: RunMode = args.mode.into();
 
             let skip_hygiene = args.no_hygiene
+                || !config.hygiene.enabled
                 || args.skip.iter().any(|s| s.eq_ignore_ascii_case("hygiene"))
                 || config
                     .skip_checks
@@ -250,10 +259,12 @@ fn run_cli() -> Result<bool> {
                 mode,
                 duration_ms: started.elapsed().as_millis() as u64,
                 overall_ok: true,
+                no_checks: plan.no_checks,
                 totals: Default::default(),
                 targets: plan.targets,
                 checks,
                 hygiene_findings,
+                hygiene_ran: !skip_hygiene,
             };
             report.recompute(args.strict);
 
@@ -270,7 +281,7 @@ fn run_cli() -> Result<bool> {
             json,
             pretty,
         } => {
-            let root = strip_verbatim_prefix(fs::canonicalize(&path).unwrap_or(path));
+            let root = resolve_root(&path)?;
             let config = TeslaConfig::load_or_default(&root)?;
             let tools = ToolAvailability::detect();
             let plan = discover_workspace(
@@ -290,10 +301,7 @@ fn run_cli() -> Result<bool> {
                 };
                 println!("{out}");
             } else {
-                print!(
-                    "{}",
-                    render_detect_human(&root.to_string_lossy(), &plan.targets)
-                );
+                print!("{}", render_detect_human(&plan.targets));
             }
             Ok(true)
         }
@@ -304,7 +312,7 @@ fn run_cli() -> Result<bool> {
             pretty,
         } => {
             let started = Instant::now();
-            let root = strip_verbatim_prefix(fs::canonicalize(&path).unwrap_or(path));
+            let root = resolve_root(&path)?;
             let config = TeslaConfig::load_or_default(&root)?;
             let findings = run_hygiene(&root, &config.hygiene);
             let mut report = RunReport {
@@ -312,10 +320,13 @@ fn run_cli() -> Result<bool> {
                 mode: RunMode::Quick,
                 duration_ms: started.elapsed().as_millis() as u64,
                 overall_ok: true,
+                no_checks: (!config.hygiene.enabled)
+                    .then(|| "hygiene is turned off in the config file".to_string()),
                 totals: Default::default(),
                 targets: Vec::new(),
                 checks: Vec::new(),
                 hygiene_findings: findings,
+                hygiene_ran: config.hygiene.enabled,
             };
             report.recompute(strict);
             if json || pretty {

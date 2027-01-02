@@ -68,6 +68,13 @@ try {
   const shimContent = fs.readFileSync(path.join(fakeBin, "finish-push.cmd"), "utf8");
   assert.ok(shimContent.includes(".vibemaxxer\\scripts\\finish-push.mjs"));
   assert.ok(fs.existsSync(path.join(fakeBin, "vibemaxxer.cmd")));
+  // Git Bash does not find .cmd files, and stumbles over Windows line endings.
+  for (const name of ["finish-push", "vibemaxxer", "chompzilla"]) {
+    const forBash = fs.readFileSync(path.join(fakeBin, name), "utf8");
+    assert.ok(forBash.startsWith("#!/bin/sh\n") && forBash.includes(`/scripts/${name}.mjs"`) && !forBash.includes("\r"), name);
+    // It would also rewrite `/api/users`, which Chompzilla sends to a server, into a Windows path.
+    assert.equal(forBash.includes("MSYS_NO_PATHCONV=1"), name === "chompzilla", name);
+  }
 
   // 4. status now sees up_to_date = true via SHA-256 comparison
   const stAfter = runInstaller(["status", "--repo", fakeRepo, "--bin-dir", fakeBin, "--json"]);
@@ -75,16 +82,22 @@ try {
   assert.ok(stAfter.shims.every((s) => s.up_to_date));
   assert.deepEqual(stAfter.retired_present, []);
 
-  // 5. Renamed tools: the old .exe stays until the new one is built, then a shim replaces it
-  const oldSync = path.join(fakeBin, "antigravity-sync.exe");
-  fs.writeFileSync(oldSync, "MZ-OLD-SYNC", "utf8");
+  // 5. Renamed tools: the old .exe stays until the new one is built, and already answers to the
+  // new name. Then the new .exe takes over, and the old names become shims.
+  const inBin = (name) => path.join(fakeBin, name);
+  fs.writeFileSync(inBin("project-sync.exe"), "MZ-OLD-SYNC", "utf8");
   runInstaller(["install", "--repo", fakeRepo, "--bin-dir", fakeBin, "--no-path", "--json"]);
-  assert.ok(fs.existsSync(oldSync), "no replacement yet, so the old tool must stay");
-  fs.writeFileSync(path.join(path.dirname(teslaExe), "project-sync.exe"), "MZ-NEW-SYNC", "utf8");
+  assert.ok(fs.existsSync(inBin("project-sync.exe")), "no replacement yet, so the old tool must stay");
+  assert.match(fs.readFileSync(inBin("dyson.cmd"), "utf8"), /%~dp0project-sync\.exe/);
+  assert.match(fs.readFileSync(inBin("dyson"), "utf8"), /\/project-sync\.exe" "\$@"/);
+  fs.writeFileSync(path.join(path.dirname(teslaExe), "dyson.exe"), "MZ-NEW-SYNC", "utf8");
   const renamed = runInstaller(["install", "--repo", fakeRepo, "--bin-dir", fakeBin, "--no-path", "--json"]);
-  assert.deepEqual(renamed.retired_removed, ["antigravity-sync.exe"]);
-  assert.ok(!fs.existsSync(oldSync));
-  assert.ok(fs.readFileSync(path.join(fakeBin, "antigravity-sync.cmd"), "utf8").includes("%~dp0project-sync.exe"));
+  assert.deepEqual(renamed.retired_removed, ["project-sync.exe"]);
+  for (const gone of ["project-sync.exe", "dyson.cmd", "dyson"]) assert.ok(!fs.existsSync(inBin(gone)), gone);
+  for (const old of ["project-sync", "antigravity-sync"]) {
+    assert.match(fs.readFileSync(inBin(`${old}.cmd`), "utf8"), /%~dp0dyson\.exe/);
+    assert.match(fs.readFileSync(inBin(old), "utf8"), /\/dyson\.exe" "\$@"/);
+  }
 
   // 6. uninstall removes all managed files cleanly
   const uninst = runInstaller(["uninstall", "--repo", fakeRepo, "--bin-dir", fakeBin, "--no-path", "--json"]);

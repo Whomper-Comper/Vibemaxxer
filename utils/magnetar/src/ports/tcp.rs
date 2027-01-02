@@ -2,17 +2,46 @@ use crate::library::{LibraryProjectHint, match_project};
 use crate::ports::model::{CheckReport, ListeningPort, PortCheckEntry};
 use crate::ports::procs::snapshot_processes;
 use anyhow::{Result, bail};
+use std::collections::{BTreeSet, HashMap};
 use std::net::{Ipv4Addr, Ipv6Addr};
+
+/// Protocol, address, port and PID.
+type Row = (String, String, u16, u32);
+
+fn listening_rows() -> Result<Vec<Row>> {
+    #[cfg(windows)]
+    {
+        let mut rows = query_tcp_v4_listeners()?;
+        rows.extend(query_tcp_v6_listeners()?);
+        Ok(rows)
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(Vec::new())
+    }
+}
+
+/// The programs that listen on a port.
+pub fn pids_on_port(port: u16) -> Result<BTreeSet<u32>> {
+    Ok(listening_rows()?
+        .into_iter()
+        .filter(|row| row.2 == port)
+        .map(|row| row.3)
+        .collect())
+}
+
+/// The ports each program listens on, by PID.
+pub fn ports_by_pid() -> Result<HashMap<u32, BTreeSet<u16>>> {
+    let mut ports: HashMap<u32, BTreeSet<u16>> = HashMap::new();
+    for (_, _, port, pid) in listening_rows()? {
+        ports.entry(pid).or_default().insert(port);
+    }
+    Ok(ports)
+}
 
 pub fn list_listening_ports(hints: &[LibraryProjectHint]) -> Result<Vec<ListeningPort>> {
     let procs = snapshot_processes()?;
-    let mut rows = Vec::new();
-
-    #[cfg(windows)]
-    {
-        rows.extend(query_tcp_v4_listeners()?);
-        rows.extend(query_tcp_v6_listeners()?);
-    }
+    let rows = listening_rows()?;
 
     let mut out = Vec::with_capacity(rows.len());
     for (proto, addr, port, pid) in rows {
@@ -65,7 +94,7 @@ pub fn check_ports(ports: &[u16], hints: &[LibraryProjectHint]) -> Result<CheckR
 }
 
 #[cfg(windows)]
-fn query_tcp_v4_listeners() -> Result<Vec<(String, String, u16, u32)>> {
+fn query_tcp_v4_listeners() -> Result<Vec<Row>> {
     use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, NO_ERROR};
     use windows_sys::Win32::NetworkManagement::IpHelper::{
         GetExtendedTcpTable, MIB_TCP_STATE_LISTEN, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID,
@@ -125,7 +154,7 @@ fn query_tcp_v4_listeners() -> Result<Vec<(String, String, u16, u32)>> {
 }
 
 #[cfg(windows)]
-fn query_tcp_v6_listeners() -> Result<Vec<(String, String, u16, u32)>> {
+fn query_tcp_v6_listeners() -> Result<Vec<Row>> {
     use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, NO_ERROR};
     use windows_sys::Win32::NetworkManagement::IpHelper::{
         GetExtendedTcpTable, MIB_TCP_STATE_LISTEN, MIB_TCP6ROW_OWNER_PID, MIB_TCP6TABLE_OWNER_PID,

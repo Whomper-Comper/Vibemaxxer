@@ -1,19 +1,19 @@
 ---
 title: Vibemaxxer — Docs (vx.numb.dev)
-description: Quality-of-life monorepo for AI-assisted development with Antigravity, Claude Code, ANT JS/TS and Rust.
+description: Commands, shared instructions and a safety guard for coding with AI agents on Windows. One setup for Antigravity and Claude Code, also inside T3 Code.
 layout: home
 category: Overview
-badge: "13 components · 4 Rust CLIs · Antigravity + Claude Code"
+badge: "Antigravity · Claude Code · T3 Code"
 badgeLink: /guide/architecture
 hero:
   name: Vibemaxxer
-  tagline: Low-token workflows, 4 merged Rust agent CLIs, hard safety gates, and zero-glow pure-black native tooling.
+  tagline: One setup for every coding agent on Windows. Fast commands with short output, shared rules, and a guard that asks before anything risky.
   imageAlt: Vibemaxxer VX emblem
   actions:
     - text: Quick Start
       link: /guide/quick-start
       theme: brand
-    - text: CLI Router
+    - text: Commands
       link: /cli/
       theme: alt
     - text: numb.dev
@@ -24,65 +24,80 @@ hero:
       link: https://github.com/Whomper-Comper/Vibemaxxer
       theme: alt
       external: true
-featuresTitle: Browse the components
+featuresTitle: Browse everything
 features:
   - title: Tesla
-    details: Universal multi-stack test runner, static hygiene scanner, Rule 3 EXE guard & log compactor.
+    details: Runs a project's tests and linters, finds leaked secrets and broken links, and shortens long logs.
     link: /cli/tesla
     icon: shield-check
     color: "#4ade80"
   - title: Radiant
-    details: Budget-capped repo map, Git diff summary, parallel multi-repo watch & Rule 8 handoff trail.
+    details: Maps a repository, sums up its changes, and finds repositories with unfinished work.
     link: /cli/radiant
     icon: radar
     color: "#38bdf8"
   - title: Pharos
-    details: Read-only .env key diff, sync check for each agent, doctor & prompt token auditor.
+    details: Checks .env keys, installed agent files, toolchains and prompt size. Changes nothing.
     link: /cli/pharos
     icon: search
     color: "#facc15"
   - title: Magnetar
-    details: Junction-safe surgical disk/~/.gemini cleaner & Win32 listening-port / safe process-tree killer.
+    details: Waits until something is ready, shows programs and ports, and frees disk space.
     link: /cli/magnetar
-    icon: trash-2
+    icon: activity
     color: "#f87171"
-  - title: 16 Universal Rules
-    details: Token-optimized global AGENTS.md rules governing git push, EXE gates, ANT, and pure-black UI.
-    link: /agent/rules
-    icon: file-text
-    color: "#c4b5fd"
-  - title: 11 Agent Skills
-    details: Progressive-disclosure skills (~35–45 tokens idle each) loaded strictly on demand.
-    link: /agent/skills
-    icon: sparkles
-    color: "#f472b6"
-  - title: Lifecycle Hooks
-    details: A safety guard on risky commands, and a Discord ping when a long task ends.
+  - title: Dyson
+    details: Keeps the list of your projects up to date and prepares a project for every agent.
+    link: /cli/dyson
+    icon: folder-tree
+    color: "#7bc5e4"
+  - title: Chompzilla
+    details: Looks at a server, its logs and its databases without showing addresses or passwords.
+    link: /cli/chompzilla
+    icon: database
+    color: "#34d399"
+  - title: finish-push
+    details: Commits, pushes, waits for GitHub Actions and cleans up, with checks for secrets on the way.
+    link: /agent/finish-push
+    icon: git-commit
+    color: "#fbbf24"
+  - title: Safety Guard & Pings
+    details: Asks before risky commands, and sends a Discord message when a long task ends.
     link: /agent/hooks
     icon: lock
     color: "#fb923c"
-  - title: 4 Action Playbooks
-    details: Plan-first playbooks for unifying libraries, organizing repos, cleanup & duplicate audits.
+  - title: Rules
+    details: One short set of rules that every agent follows, from Git and builds to tone and design.
+    link: /agent/rules
+    icon: file-text
+    color: "#c4b5fd"
+  - title: Skills
+    details: Instructions for bigger tasks that load only when a task needs them.
+    link: /agent/skills
+    icon: sparkles
+    color: "#f472b6"
+  - title: Playbooks
+    details: Plans for freeing disk space, sorting out a project or gathering all of them in one folder.
     link: /agent/actions
     icon: play
     color: "#2dd4bf"
-  - title: Discord-Antigravity-MCP
-    details: Deprecated. Discord bot, GitHub feed and MCP server; kept for reference.
-    link: /discord-mcp/
-    icon: discord
-    color: "#818cf8"
+  - title: T3 Code
+    details: Project actions, handoffs that open the next chat, and a black theme.
+    link: /guide/t3-code
+    icon: layers
+    color: "#8aa8d6"
   - title: Project Library
-    details: Unified pure-black egui GUI (LIBRARY | BOT PANEL) and project-sync manifest CLI.
+    details: A window app that starts and stops your projects.
     link: /gui/launcher
-    icon: folder-tree
-    color: "#7bc5e4"
+    icon: boxes
+    color: "#a78bfa"
   - title: Czkawka-Lite
-    details: MIT Czkawka-adapted duplicate, empty folder/file & .bak GUI + read-only agent CLI.
+    details: Finds duplicate files, empty folders and old backups, as a window app or a command.
     link: /gui/czkawka-lite
     icon: hard-drive
     color: "#a3e635"
   - title: Bot Control Panel
-    details: Dual-mode Windows Local + Oracle Cloud VM (SSH/PM2) Discord bot panel (bin + lib).
+    details: Runs Discord bots on this computer or on a server.
     link: /gui/bot-panel
     icon: server
     color: "#e879f9"

@@ -2,7 +2,7 @@
 /**
  * install-tools.mjs — Vibemaxxer CLI Installer & Windows User PATH Manager.
  *
- * Deploys already-built Vibemaxxer release CLI binaries + small `.cmd` shims
+ * Deploys already-built Vibemaxxer release CLI binaries + small command shims
  * into %USERPROFILE%\.vibemaxxer\bin\ and updates Windows User PATH cleanly.
  *
  * Strictly obeys Rule 3: NEVER compiles release .exe binaries unless `--build`
@@ -22,7 +22,7 @@ const TOOL_CATALOG = [
   { name: "radiant", crateDir: "utils/radiant", bin: "radiant.exe", gui: false },
   { name: "pharos", crateDir: "utils/pharos", bin: "pharos.exe", gui: false },
   { name: "magnetar", crateDir: "utils/magnetar", bin: "magnetar.exe", gui: false },
-  { name: "project-sync", crateDir: "utils/project-library", bin: "project-sync.exe", gui: false },
+  { name: "dyson", crateDir: "utils/project-library", bin: "dyson.exe", gui: false },
   { name: "czkawka-lite-cli", crateDir: "utils/czkawka-lite", bin: "czkawka-lite-cli.exe", gui: false },
   { name: "project-library", crateDir: "utils/project-library", bin: "project-library.exe", gui: true },
   { name: "czkawka-lite", crateDir: "utils/czkawka-lite", bin: "czkawka-lite.exe", gui: true },
@@ -41,21 +41,37 @@ const RETIRED_BINS = [
   "dung-beetle.exe",
 ];
 
-const antShim = (script) =>
-  `@echo off\r\n"%USERPROFILE%\\.ant\\bin\\ant.exe" "%USERPROFILE%\\.vibemaxxer\\scripts\\${script}" %*\r\n`;
+// One command needs two files: cmd and PowerShell run the .cmd, Git Bash the one without extension.
+const shims = (name, forCmd, forBash) => [
+  { name: `${name}.cmd`, body: `@echo off\r\n${forCmd}\r\n` },
+  { name, body: `#!/bin/sh\n${forBash}\n` },
+];
+
+// Git Bash turns arguments such as `/api/users` or `server:/var/app.db` into Windows paths.
+// Chompzilla passes them on to a server, so they have to stay as they are.
+const KEEP_ARGUMENTS = "export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'\n";
 
 // Commands that are ANT scripts. `vibemaxxer sync` installs the scripts themselves.
-const SHIMS = [
-  { name: "finish-push.cmd", body: antShim("finish-push.mjs") },
-  { name: "vibemaxxer.cmd", body: antShim("vibemaxxer.mjs") },
-];
+const SHIMS = ["finish-push", "vibemaxxer", "chompzilla"].flatMap((name) =>
+  shims(
+    name,
+    `"%USERPROFILE%\\.ant\\bin\\ant.exe" "%USERPROFILE%\\.vibemaxxer\\scripts\\${name}.mjs" %*`,
+    `${name === "chompzilla" ? KEEP_ARGUMENTS : ""}exec "$USERPROFILE/.ant/bin/ant.exe" "$USERPROFILE/.vibemaxxer/scripts/${name}.mjs" "$@"`
+  )
+);
 
-// Renamed tools: the old name keeps working through a shim. Windows prefers an .exe over a
+// Renamed tools: the old name keeps working through shims. Windows prefers an .exe over a
 // .cmd of the same name, so the old .exe is removed, but only once its replacement is there.
+// Until the replacement is built, the new name starts the old .exe.
 const RENAMED = [
-  { oldBin: "antigravity-sync.exe", newBin: "project-sync.exe", shim: "antigravity-sync.cmd", body: `@echo off\r\n"%~dp0project-sync.exe" %*\r\n` },
-  { oldBin: "antigravity-library.exe", newBin: "project-library.exe", shim: "antigravity-library.cmd", body: `@echo off\r\nstart "" "%~dp0project-library.exe" %*\r\n` },
+  { from: "project-sync", to: "dyson" },
+  { from: "antigravity-sync", to: "dyson" },
+  { from: "antigravity-library", to: "project-library", gui: true },
 ];
+const shimsFor = (name, target, gui) =>
+  gui
+    ? shims(name, `start "" "%~dp0${target}.exe" %*`, `"$(dirname "$0")/${target}.exe" "$@" >/dev/null 2>&1 &`)
+    : shims(name, `"%~dp0${target}.exe" %*`, `exec "$(dirname "$0")/${target}.exe" "$@"`);
 
 function usageText() {
   return `Usage:
@@ -359,14 +375,21 @@ function handleInstall(opts) {
   for (const s of SHIMS) writeShim(s.name, s.body);
 
   const retiredRemoved = [];
-  for (const r of RENAMED) {
-    if (!installedBins.includes(r.newBin) && !fs.existsSync(path.join(opts.binDir, r.newBin))) continue;
-    const old = path.join(opts.binDir, r.oldBin);
-    if (fs.existsSync(old)) {
-      if (!opts.dryRun) fs.unlinkSync(old);
-      retiredRemoved.push(r.oldBin);
+  const inBin = (name) => path.join(opts.binDir, name);
+  for (const { from, to, gui } of RENAMED) {
+    const replaced = installedBins.includes(`${to}.exe`) || fs.existsSync(inBin(`${to}.exe`));
+    const oldExe = fs.existsSync(inBin(`${from}.exe`));
+    if (replaced) {
+      if (oldExe) {
+        if (!opts.dryRun) fs.unlinkSync(inBin(`${from}.exe`));
+        retiredRemoved.push(`${from}.exe`);
+      }
+      // Git Bash would still prefer the stand-in over the real program.
+      if (!opts.dryRun) for (const s of shimsFor(to, from, gui)) fs.rmSync(inBin(s.name), { force: true });
+      for (const s of shimsFor(from, to, gui)) writeShim(s.name, s.body);
+    } else if (oldExe) {
+      for (const s of shimsFor(to, from, gui)) writeShim(s.name, s.body);
     }
-    writeShim(r.shim, r.body);
   }
   for (const fname of RETIRED_BINS) {
     const p = path.join(opts.binDir, fname);
@@ -432,7 +455,8 @@ function handleInstall(opts) {
 
 function handleUninstall(opts) {
   const removed = [];
-  const candidates = [...TOOL_CATALOG.map((t) => t.bin), ...RETIRED_BINS, ...SHIMS.map((s) => s.name), ...RENAMED.flatMap((r) => [r.oldBin, r.shim])];
+  const renamed = RENAMED.flatMap(({ from, to }) => [`${from}.exe`, `${from}.cmd`, from, `${to}.cmd`, to]);
+  const candidates = new Set([...TOOL_CATALOG.map((t) => t.bin), ...RETIRED_BINS, ...SHIMS.map((s) => s.name), ...renamed]);
   for (const fname of candidates) {
     const p = path.join(opts.binDir, fname);
     if (fs.existsSync(p)) {

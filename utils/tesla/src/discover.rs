@@ -1,7 +1,7 @@
 use crate::config::TeslaConfig;
 use crate::model::{CheckKind, CheckSpec, PrepareStep, RunMode, StackKind, TargetInfo};
 use crate::safety::{forbidden_exe_builder_reason, script_body_has_exe_builder};
-use anyhow::Result;
+use anyhow::{Result, anyhow, bail};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -13,15 +13,20 @@ pub use toolkit_core::paths::strip_verbatim as strip_verbatim_prefix;
 
 mod agent_instructions;
 mod changed;
+mod custom;
+mod draft;
 mod javascript;
 mod python;
 mod rust;
+mod selection;
 
 use agent_instructions::build_agent_instructions_checks;
 use changed::{
     affects_every_target, detect_changed_paths, is_doc_file, path_changed, path_contains,
     target_matches_changed,
 };
+use custom::add_custom_checks;
+use draft::Draft;
 pub use javascript::resolve_ant_executable;
 use javascript::{
     build_ant_checks, build_node_checks, find_js_test_files, npm_cmd, package_uses_ant, pnpm_cmd,
@@ -30,6 +35,7 @@ use python::build_python_checks;
 use rust::{
     MemberSelection, RustLimits, build_rust_checks, inspect_cargo_toml, select_changed_members,
 };
+use selection::{Selection, describe_stacks};
 
 const DEFAULT_IGNORED_DIRS: &[&str] = &[
     ".git",
@@ -102,15 +108,56 @@ pub struct DiscoverOptions {
 pub struct DiscoveryPlan {
     pub targets: Vec<TargetInfo>,
     pub checks: Vec<CheckSpec>,
-    pub changed_mode_applied: bool,
+    /// Why `checks` is empty, when it is.
+    pub no_checks: Option<String>,
 }
 
+/// Plans the checks for `root`. Fails when `--only` names an unknown stack, or when `--only`
+/// and `--filter` match nothing that is there.
 pub fn discover_workspace(
     root: &Path,
     config: &TeslaConfig,
     opts: &DiscoverOptions,
     tools: &ToolAvailability,
 ) -> Result<DiscoveryPlan> {
+    // Quick mode finds every target without probing for test tools.
+    let overview = |selection: &Selection| {
+        let quick = DiscoverOptions {
+            mode: RunMode::Quick,
+            ..Default::default()
+        };
+        plan_checks(root, config, &quick, selection, tools)
+    };
+    let stacks_here = || describe_stacks(&overview(&Selection::default()).targets, &config.custom);
+
+    let selection = Selection::parse(opts)
+        .map_err(|unknown| anyhow!("unknown stack {unknown}. {}", stacks_here()))?;
+    let draft = plan_checks(root, config, opts, &selection, tools);
+    let mut no_checks = None;
+    if draft.checks.is_empty() {
+        let found = overview(&selection);
+        if !found.targets.is_empty() || found.other_mode > 0 {
+            no_checks = Some(draft.why_empty(opts.mode, &selection.asked));
+        } else if selection.asked.is_empty() {
+            no_checks = Some("no test suite found".to_string());
+        } else {
+            bail!("nothing matches {}. {}", selection.asked, stacks_here());
+        }
+    }
+    Ok(DiscoveryPlan {
+        targets: draft.targets,
+        checks: draft.checks,
+        no_checks,
+    })
+}
+
+fn plan_checks(
+    root: &Path,
+    config: &TeslaConfig,
+    opts: &DiscoverOptions,
+    selection: &Selection,
+    tools: &ToolAvailability,
+) -> Draft {
     let abs_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let abs_root = strip_verbatim_prefix(abs_root);
 
@@ -138,8 +185,8 @@ pub fn discover_workspace(
     };
 
     let mut cargo_workspace_members: HashSet<PathBuf> = HashSet::new();
-    let mut targets: Vec<TargetInfo> = Vec::new();
-    let mut checks: Vec<CheckSpec> = Vec::new();
+    let mut draft = Draft::new(opts, config);
+    draft.changed_files = changed_paths.as_ref().map(Vec::len);
     let timeout = opts.timeout_override.unwrap_or(config.timeout_secs);
     let build_timeout = opts
         .timeout_override
@@ -148,12 +195,7 @@ pub fn discover_workspace(
     for dir in &dirs_to_scan {
         let rel = rel_display(&abs_root, dir);
 
-        if let Some(filter) = &opts.path_filter
-            && !filter.trim().is_empty()
-            && !rel
-                .to_ascii_lowercase()
-                .contains(&filter.trim().to_ascii_lowercase())
-        {
+        if !selection.has_text(&rel) {
             continue;
         }
 
@@ -170,20 +212,20 @@ pub fn discover_workspace(
             for member in &meta.members {
                 cargo_workspace_members.insert(member.dir.clone());
             }
-            let selection = match &changed_paths {
+            let members = match &changed_paths {
                 Some(changed) if meta.is_workspace => {
                     select_changed_members(&abs_root, &rel, &meta, changed)
                 }
                 _ => MemberSelection::All,
             };
-            if stack_allowed(StackKind::Rust, &opts.only_stacks)
-                && !matches!(&selection, MemberSelection::Some(names) if names.is_empty())
+            if selection.has_stack(StackKind::Rust)
+                && !matches!(&members, MemberSelection::Some(names) if names.is_empty())
             {
-                let mut planned = build_rust_checks(
+                let planned = build_rust_checks(
                     &rel,
                     dir,
                     &meta,
-                    &selection,
+                    &members,
                     opts.mode,
                     RustLimits {
                         run_secs: timeout,
@@ -192,31 +234,19 @@ pub fn discover_workspace(
                     opts.strict,
                     tools,
                 );
-                planned.retain(|c| !is_check_skipped(c, &opts.skip_kinds, &config.skip_checks));
-                targets.push(TargetInfo {
-                    rel_path: rel.clone(),
-                    stack: StackKind::Rust,
-                    details: meta.summary(&selection),
-                    checks_planned: planned.len(),
-                });
-                checks.extend(planned);
+                draft.add(&rel, StackKind::Rust, &meta.summary(&members), planned);
             }
         }
 
-        // 2. Agent-Instructions bundle (rules/AGENTS.md + scripts/sync.mjs)
+        // 2. Agent-Instructions bundle (rules/AGENTS.md + scripts/sync.mjs), all run by ANT
         if dir.join("rules").join("AGENTS.md").is_file()
             && dir.join("scripts").join("sync.mjs").is_file()
-            && stack_allowed(StackKind::AgentInstructions, &opts.only_stacks)
+            && (selection.has_stack(StackKind::AgentInstructions)
+                || selection.has_stack(StackKind::Ant))
         {
-            let mut planned = build_agent_instructions_checks(&rel, dir, opts.mode, timeout, tools);
-            planned.retain(|c| !is_check_skipped(c, &opts.skip_kinds, &config.skip_checks));
-            targets.push(TargetInfo {
-                rel_path: rel.clone(),
-                stack: StackKind::AgentInstructions,
-                details: "rules/AGENTS.md + sync.mjs + hooks".to_string(),
-                checks_planned: planned.len(),
-            });
-            checks.extend(planned);
+            let planned = build_agent_instructions_checks(&rel, dir, opts.mode, timeout, tools);
+            let details = "rules/AGENTS.md + sync.mjs + hooks";
+            draft.add(&rel, StackKind::AgentInstructions, details, planned);
         }
 
         // 3. ANT JS/TS or Node/pnpm package
@@ -234,29 +264,20 @@ pub fn discover_workspace(
             } else {
                 StackKind::Node
             };
-            if stack_allowed(stack, &opts.only_stacks) {
-                let mut planned = if is_ant {
+            if selection.has_stack(stack) {
+                let planned = if is_ant {
                     build_ant_checks(&rel, dir, pkg_val.as_ref(), opts.mode, timeout, tools)
                 } else {
                     build_node_checks(&rel, dir, pkg_val.as_ref(), opts.mode, timeout, tools)
                 };
-                planned.retain(|c| !is_check_skipped(c, &opts.skip_kinds, &config.skip_checks));
-                if !planned.is_empty() || pkg_json.is_file() || ant_lock.is_file() {
-                    let details = if is_ant {
-                        "ANT JS/TS".to_string()
-                    } else if dir.join("pnpm-lock.yaml").is_file() {
-                        "Node / pnpm".to_string()
-                    } else {
-                        "Node / npm".to_string()
-                    };
-                    targets.push(TargetInfo {
-                        rel_path: rel.clone(),
-                        stack,
-                        details,
-                        checks_planned: planned.len(),
-                    });
-                    checks.extend(planned);
-                }
+                let details = if is_ant {
+                    "ANT JS/TS"
+                } else if dir.join("pnpm-lock.yaml").is_file() {
+                    "Node / pnpm"
+                } else {
+                    "Node / npm"
+                };
+                draft.add(&rel, stack, details, planned);
             }
         }
 
@@ -264,84 +285,23 @@ pub fn discover_workspace(
         let is_python = dir.join("pyproject.toml").is_file()
             || dir.join("pytest.ini").is_file()
             || dir.join("requirements.txt").is_file();
-        if is_python && stack_allowed(StackKind::Python, &opts.only_stacks) {
-            let mut planned = build_python_checks(&rel, dir, opts.mode, timeout, tools);
-            planned.retain(|c| !is_check_skipped(c, &opts.skip_kinds, &config.skip_checks));
-            targets.push(TargetInfo {
-                rel_path: rel.clone(),
-                stack: StackKind::Python,
-                details: "Python".to_string(),
-                checks_planned: planned.len(),
-            });
-            checks.extend(planned);
+        if is_python && selection.has_stack(StackKind::Python) {
+            let planned = build_python_checks(&rel, dir, opts.mode, timeout, tools);
+            draft.add(&rel, StackKind::Python, "Python", planned);
         }
     }
 
     // 5. Custom checks from .tesla.toml / .vibetest.toml
-    if !config.custom.is_empty() && stack_allowed(StackKind::Custom, &opts.only_stacks) {
-        let mut custom_planned = 0usize;
-        for (idx, custom) in config.custom.iter().enumerate() {
-            if !custom.modes.contains(&opts.mode) {
-                continue;
-            }
-            if let Some(changed) = &changed_paths
-                && !custom.paths.is_empty()
-                && !custom.paths.iter().any(|p| path_changed(p, changed))
-            {
-                continue;
-            }
-            let cwd = match &custom.cwd {
-                Some(sub) if !sub.trim().is_empty() && sub.trim() != "." => abs_root.join(sub),
-                _ => abs_root.clone(),
-            };
-            let rel_cwd = rel_display(&abs_root, &cwd);
-            if let Some(filter) = &opts.path_filter
-                && !filter.trim().is_empty()
-                && !rel_cwd
-                    .to_ascii_lowercase()
-                    .contains(&filter.trim().to_ascii_lowercase())
-                && !custom
-                    .name
-                    .to_ascii_lowercase()
-                    .contains(&filter.trim().to_ascii_lowercase())
-            {
-                continue;
-            }
-            let spec = CheckSpec {
-                id: format!("custom:{idx}:{}", slug(&custom.name)),
-                name: custom.name.clone(),
-                target_rel: rel_cwd,
-                stack: StackKind::Custom,
-                kind: CheckKind::Custom,
-                program: custom.program.clone(),
-                args: custom.args.clone(),
-                cwd,
-                env: BTreeMap::new(),
-                timeout_secs: custom.timeout_secs.unwrap_or(timeout),
-                prepare: None,
-                warn_only: custom.warn_only,
-                skip_reason: None,
-            };
-            if !is_check_skipped(&spec, &opts.skip_kinds, &config.skip_checks) {
-                custom_planned += 1;
-                checks.push(spec);
-            }
-        }
-        if custom_planned > 0 {
-            targets.push(TargetInfo {
-                rel_path: ".".to_string(),
-                stack: StackKind::Custom,
-                details: ".tesla.toml custom checks".to_string(),
-                checks_planned: custom_planned,
-            });
-        }
-    }
-
-    Ok(DiscoveryPlan {
-        targets,
-        checks,
-        changed_mode_applied: changed_paths.is_some(),
-    })
+    add_custom_checks(
+        &mut draft,
+        &abs_root,
+        config,
+        opts.mode,
+        timeout,
+        selection,
+        changed_paths.as_deref(),
+    );
+    draft
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -426,33 +386,6 @@ fn collect_dirs(
             collect_dirs(root, &child, depth + 1, max_depth, extra_ignored, out);
         }
     }
-}
-
-fn stack_allowed(stack: StackKind, only_stacks: &[String]) -> bool {
-    if only_stacks.is_empty() {
-        return true;
-    }
-    let name = stack.as_str();
-    only_stacks.iter().any(|s| {
-        let lower = s.trim().to_ascii_lowercase();
-        lower == name
-            || (stack == StackKind::AgentInstructions
-                && matches!(lower.as_str(), "agent" | "agents" | "hooks"))
-    })
-}
-
-fn is_check_skipped(spec: &CheckSpec, cli_skips: &[String], cfg_skips: &[String]) -> bool {
-    let kind_name = spec.kind.as_str();
-    let stack_name = spec.stack.as_str();
-    cli_skips.iter().chain(cfg_skips.iter()).any(|s| {
-        let lower = s.trim().to_ascii_lowercase();
-        !lower.is_empty()
-            && (lower == kind_name
-                || lower == stack_name
-                || lower == spec.id.to_ascii_lowercase()
-                || (lower == "fmt" && spec.kind == CheckKind::Format)
-                || (lower == "clippy" && spec.id.ends_with(":clippy")))
-    })
 }
 
 pub fn rel_display(root: &Path, path: &Path) -> String {

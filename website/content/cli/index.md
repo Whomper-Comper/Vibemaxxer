@@ -1,39 +1,42 @@
 ---
-title: Task → Tool Quick Router
-subtitle: Single lookup table for Vibemaxxer's installed CLIs in %USERPROFILE%\.vibemaxxer\bin\.
-category: CLIs
+title: Which Command?
+subtitle: Find the right command for what you want to do.
+category: Commands
 icon: compass
 ---
 
-Always pass `--json` when parsing structured output to minimize token overhead.
+The plain output is short and made for agents and people alike. `--json` is for scripts.
 
-| Goal | Command | Mutates? |
-| --- | --- | --- |
-| Check the whole setup (tools, agents, library, repos) | `vibemaxxer status` | No |
-| Install rules, skills, hooks & playbooks for every agent | `vibemaxxer sync` | Yes |
-| Cold-start repo map (tree, stacks, docs, symbols, git) | `radiant map . --budget 120` | No |
-| Inspect staged, unstaged, untracked & unpushed Git state | `radiant diff . --json` | No |
-| Multi-repo dirty/unpushed/stash/worktree watch | `radiant watch --only-alerts --json` | No |
-| Generate Rule 8 handoff trail (Git, TODOs, ports, triage) | `radiant trail .` (`--write HANDOFF.md`) | Only `--write` |
-| Run scoped tests + lint + static hygiene on changed targets | `tesla run . --changed --json` | No |
-| Run full pre-push / bug-hunt verification suite | `tesla run . --mode full --strict --json` | No |
-| Fast static hygiene (secrets, PII paths, caps, links) | `tesla hygiene . --json` | No |
-| Compact noisy compiler/test/runtime logs | `tesla roll <file> --budget 60 --json` | No |
-| Diff `.env` vs `.env.example` keys (zero values printed) | `pharos env . --json` | No |
-| Verify each agent's installed files | `pharos sync-status --json` | No |
-| Check toolchains, noreply email, MCP paths & `.venv`s | `pharos doctor . --json` | No |
-| See what each agent loads into every conversation | `pharos tokens .` | No |
-| Audit surgical builds, logs, dev caches & `~/.gemini` | `magnetar audit --scope all --json` | No |
-| Execute approved surgical clean (keeps release `.exe`s) | `magnetar clean --tier1 --dry-run --json` | Yes (gated) |
-| List Win32 TCP listeners matched to `library.json` | `magnetar ports list --json` | No |
-| Check whether dev ports are free | `magnetar ports check 3000 5173 --json` | No |
-| Kill stuck process tree safely by port or PID | `magnetar ports kill --port 3000 --dry-run --json` | Yes (gated) |
-| Sync & validate `library.json` | `project-sync sync` / `validate` | Yes |
-| Move the projects folder, leaving a link | `project-sync relocate --to <dir> --dry-run` | Yes |
-| Read-only duplicate / empty / `.bak` scan | `czkawka-lite-cli scan dup --dir <dir> --json` | No |
-| Pre-push audit / authorized GitHub push | `finish-push audit --json` / `push ...` | Yes (Rule 2) |
+| You want to | Command |
+| --- | --- |
+| Check the whole setup | `vibemaxxer status` |
+| Install or update rules, skills, hooks and playbooks | `vibemaxxer sync` |
+| Get to know a repository | `radiant map .` |
+| See what changed | `radiant diff .` |
+| Find unfinished work in all repositories | `radiant watch --only-alerts` |
+| Collect the facts for a handoff | `radiant trail .` |
+| Test what you changed | `tesla run . --changed` |
+| Test everything before a push | `tesla run . --mode full --strict` |
+| Find secrets, personal paths and broken links | `tesla hygiene .` |
+| Shorten a long log | `tesla roll build.log` |
+| Compare `.env` with its example | `pharos env .` |
+| Check toolchains and settings | `pharos doctor .` |
+| Check the installed agent files | `pharos sync-status` |
+| See what every chat loads | `pharos tokens .` |
+| Wait for a server, a log line, a file or a program | `magnetar wait port 3000` |
+| See programs running from your projects | `magnetar ps` |
+| See or free a port | `magnetar ports list`, `magnetar ports kill --port 3000` |
+| Find out who holds a folder open | `magnetar locks <path>` |
+| Free disk space | `magnetar audit --scope all`, then `magnetar clean` |
+| Prepare a project for every agent | `dyson setup` |
+| Update the list of projects | `dyson sync`, then `dyson validate` |
+| Look at a server | `chompzilla status`, `chompzilla logs <service>` |
+| Look into a database | `chompzilla db <file>` |
+| Commit and push | `finish-push push --title "..."` |
+| Check GitHub Actions | `finish-push ci` |
+| Find duplicate files | `czkawka-lite-cli scan dup --dir <folder>` |
 
-::: tip Fallback Before Installing
-If a CLI is not yet deployed on `PATH`, run it via Cargo:
-`cargo run --quiet --manifest-path "$env:USERPROFILE\Downloads\Vibecode-QOL\utils\<tool>\Cargo.toml" -- <subcommand>`
+::: tip Not Installed Yet?
+The Rust commands also run from the repository:
+`cargo run --quiet --manifest-path "$env:USERPROFILE\Downloads\Vibecode-QOL\utils\<tool>\Cargo.toml" -- <arguments>`
 :::

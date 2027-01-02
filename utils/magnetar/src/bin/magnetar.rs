@@ -1,12 +1,11 @@
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use magnetar::disk::audit::run_audit;
 use magnetar::disk::clean::run_clean;
 use magnetar::disk::model::{AuditOptions, CleanScope, CleanSelection};
-use magnetar::library::{default_library_json, load_library_hints};
-use magnetar::ports::model::ListReport;
-use magnetar::ports::procs::kill_pids;
-use magnetar::ports::tcp::{check_ports, list_listening_ports};
+use magnetar::ports::cli::PortsAction;
+use magnetar::ps::cli::PsArgs;
+use magnetar::wait::cli::WaitArgs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use toolkit_core::locks::{LockReport, find_locks};
@@ -34,7 +33,7 @@ impl From<ScopeArg> for CleanScope {
 #[command(
     name = "magnetar",
     version,
-    about = "Magnetar — Windows surgical disk/build/cache/~/.gemini cleaner & Win32 ports/process-tree ops CLI"
+    about = "Magnetar: waits until something is ready, shows programs and ports, frees disk space"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -107,58 +106,10 @@ enum Commands {
         #[command(subcommand)]
         action: PortsAction,
     },
-}
-
-#[derive(Subcommand)]
-enum PortsAction {
-    /// List active listening TCP ports with PID, process name, exe path, and matched library.json project
-    List {
-        /// Filter to a specific TCP port
-        #[arg(long)]
-        port: Option<u16>,
-        /// Filter by matched project name substring
-        #[arg(long)]
-        project: Option<String>,
-        /// Override path to library.json
-        #[arg(long)]
-        library: Option<PathBuf>,
-        /// Emit compact JSON
-        #[arg(long)]
-        json: bool,
-    },
-    /// Check whether one or more TCP ports are free (exit 0 = all free, exit 1 = conflict)
-    Check {
-        /// Port number(s) to check
-        #[arg(required = true)]
-        ports: Vec<u16>,
-        /// Override path to library.json
-        #[arg(long)]
-        library: Option<PathBuf>,
-        /// Emit compact JSON
-        #[arg(long)]
-        json: bool,
-    },
-    /// Terminate a process (and its child tree by default) by port or PID with system-process protection
-    Kill {
-        /// Terminate owning process(es) listening on this port
-        #[arg(long, conflicts_with = "pid")]
-        port: Option<u16>,
-        /// Terminate this specific PID
-        #[arg(long, conflicts_with = "port")]
-        pid: Option<u32>,
-        /// Terminate only the target PID instead of its descendant tree
-        #[arg(long)]
-        no_tree: bool,
-        /// Preview the process tree without terminating anything
-        #[arg(long, short = 'n')]
-        dry_run: bool,
-        /// Override path to library.json
-        #[arg(long)]
-        library: Option<PathBuf>,
-        /// Emit compact JSON
-        #[arg(long)]
-        json: bool,
-    },
+    /// List the programs running from project folders, or stop those of one project
+    Ps(PsArgs),
+    /// Wait until something is ready (exit 0 = ready, 1 = failed, 3 = timed out)
+    Wait(WaitArgs),
 }
 
 fn default_user_subdir(parts: &[&str]) -> Option<PathBuf> {
@@ -309,136 +260,8 @@ fn main() -> Result<ExitCode> {
                 ExitCode::from(1)
             })
         }
-        Commands::Ports { action } => match action {
-            PortsAction::List {
-                port,
-                project,
-                library,
-                json,
-            } => {
-                let lib_path = library.or_else(default_library_json);
-                let hints = load_library_hints(lib_path.as_deref());
-                let mut listeners = list_listening_ports(&hints)?;
-                if let Some(p) = port {
-                    listeners.retain(|l| l.port == p);
-                }
-                if let Some(ref proj) = project {
-                    let needle = proj.to_ascii_lowercase();
-                    listeners.retain(|l| {
-                        l.project
-                            .as_deref()
-                            .map(|n| n.to_ascii_lowercase().contains(&needle))
-                            .unwrap_or(false)
-                    });
-                }
-                let report = ListReport {
-                    count: listeners.len(),
-                    listeners,
-                };
-                if json {
-                    println!("{}", serde_json::to_string(&report)?);
-                } else {
-                    println!("Magnetar ports: {} listening port(s)", report.count);
-                    for l in &report.listeners {
-                        let proj = l.project.as_deref().unwrap_or("-");
-                        println!(
-                            "  {:<4} {:>5}  {:<16}  PID {:<6}  {:<24}  [{}]",
-                            l.protocol, l.port, l.local_addr, l.pid, l.process_name, proj
-                        );
-                    }
-                }
-                Ok(ExitCode::SUCCESS)
-            }
-            PortsAction::Check {
-                ports,
-                library,
-                json,
-            } => {
-                let lib_path = library.or_else(default_library_json);
-                let hints = load_library_hints(lib_path.as_deref());
-                let report = check_ports(&ports, &hints)?;
-                if json {
-                    println!("{}", serde_json::to_string(&report)?);
-                } else {
-                    for r in &report.results {
-                        if r.free {
-                            println!("  [FREE] port {}", r.port);
-                        } else {
-                            let owners: Vec<String> = r
-                                .owners
-                                .iter()
-                                .map(|o| {
-                                    let proj = o
-                                        .project
-                                        .as_deref()
-                                        .map(|p| format!(" ({p})"))
-                                        .unwrap_or_default();
-                                    format!("PID {} {}{}", o.pid, o.process_name, proj)
-                                })
-                                .collect();
-                            println!("  [BUSY] port {} -> {}", r.port, owners.join(", "));
-                        }
-                    }
-                }
-                Ok(if report.all_free {
-                    ExitCode::SUCCESS
-                } else {
-                    ExitCode::from(1)
-                })
-            }
-            PortsAction::Kill {
-                port,
-                pid,
-                no_tree,
-                dry_run,
-                library,
-                json,
-            } => {
-                let root_pids: Vec<u32> = match (port, pid) {
-                    (Some(p), None) => {
-                        let lib_path = library.or_else(default_library_json);
-                        let hints = load_library_hints(lib_path.as_deref());
-                        let listeners = list_listening_ports(&hints)?;
-                        let mut pids: Vec<u32> = listeners
-                            .into_iter()
-                            .filter(|l| l.port == p)
-                            .map(|l| l.pid)
-                            .collect();
-                        pids.sort_unstable();
-                        pids.dedup();
-                        if pids.is_empty() {
-                            bail!("No process found listening on port {p}");
-                        }
-                        pids
-                    }
-                    (None, Some(id)) => vec![id],
-                    _ => bail!("Provide either --port <PORT> or --pid <PID>"),
-                };
-
-                let report = kill_pids(&root_pids, !no_tree, dry_run)?;
-                if json {
-                    println!("{}", serde_json::to_string(&report)?);
-                } else {
-                    let tag = if report.dry_run { "[DRY RUN] " } else { "" };
-                    for t in &report.targets {
-                        if t.terminated {
-                            println!("{tag}Killed PID {} ({})", t.pid, t.name);
-                        } else {
-                            println!(
-                                "{tag}Skipped PID {} ({}): {}",
-                                t.pid,
-                                t.name,
-                                t.skipped_reason.as_deref().unwrap_or("")
-                            );
-                        }
-                    }
-                }
-                Ok(if report.ok {
-                    ExitCode::SUCCESS
-                } else {
-                    ExitCode::from(1)
-                })
-            }
-        },
+        Commands::Ports { action } => magnetar::ports::cli::run(action),
+        Commands::Ps(args) => magnetar::ps::cli::run(args),
+        Commands::Wait(args) => magnetar::wait::cli::run(args),
     }
 }

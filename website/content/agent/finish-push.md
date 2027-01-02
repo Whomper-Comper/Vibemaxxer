@@ -1,20 +1,26 @@
 ---
-title: finish-push Ship Flow
-subtitle: Safe pre-push audit, commit, GitHub push, and post-push surgical cleanup.
-category: Agent Instructions
+title: finish-push
+subtitle: Commit, push, wait for GitHub Actions, and clean up.
+category: For Agents
 icon: git-commit
 ---
 
-`finish-push` is a PATH shim for `ant "%USERPROFILE%\.vibemaxxer\scripts\finish-push.mjs"`.
-
 ## Commands
 
-- ⚡ `finish-push audit --json` — read-only Git status + `tesla` hygiene + build/log/worktree cleanup sizes
-- ⚡ `finish-push push --title "feat(scope): summary" --bullet "Change" [--test] [--pr] [--clean-builds] [--dry-run] --json` — **Rule 2 gated**
-- ⚡ `finish-push clean --builds|--logs|--worktrees|--all [--dry-run] --json` — always confirm sizes & paths first
+- ⚡ `finish-push audit` shows the Git state, hygiene findings and what could be cleaned up
+- ⚡ `finish-push push --title "feat(app): summary" --bullet "Change"` commits and pushes
+- ⚡ `finish-push ci` waits for GitHub Actions on the pushed commit
+- ⚡ `finish-push clean --builds` removes what you approved: `--builds`, `--logs`, `--worktrees` or `--all`
 
-## Guardrails
+Useful options of `push`: `--dry-run` for a preview, `--test` to run the tests first, `--pr` to open a pull request, `--clean-builds` to remove build files afterwards. `clean` has `--dry-run` too.
 
-- Runs secret/policy blocklist and personal-email guard (`--strict-email`).
-- Commits via stdin (PowerShell 5.1 safe) and never pushes with `--force`.
-- Never deletes `target/release/*.exe` or dirty/unpushed worktrees.
+## Did the Checks Pass?
+
+`finish-push ci` ends with `0` if everything passed, `1` if something failed, and `3` if it is still running or nothing started. After a failure it names the workflow, the job and the step, with a link. Public repositories need no login; for private ones, set `GITHUB_TOKEN`.
+
+## What It Never Does
+
+- Push secrets, `.env` or policy files: it stops and names them
+- Force a push
+- Delete release EXEs, or worktrees with unfinished work
+- Build an EXE

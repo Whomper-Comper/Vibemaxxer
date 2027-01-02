@@ -1,73 +1,105 @@
-use crate::model::{CheckStatus, FindingSeverity, RunReport, TargetInfo};
+use crate::model::{CheckKind, CheckOutcome, CheckStatus, FindingSeverity, RunReport, TargetInfo};
 
 pub fn render_human_report(report: &RunReport, verbose: bool) -> String {
-    let mut s = String::new();
-    let verdict = if report.overall_ok { "PASS" } else { "FAIL" };
-    s.push_str(&format!(
-        "tesla [{verdict}] mode={} root={} ({:.2}s)\n",
-        report.mode.as_str(),
-        report.root,
+    let verdict = if !report.overall_ok {
+        "FAIL"
+    } else if report.no_checks.is_some() {
+        "NO CHECKS"
+    } else {
+        "PASS"
+    };
+    let mut s = format!(
+        "tesla [{verdict}] {} ({:.2}s)\n",
+        headline(report),
         report.duration_ms as f64 / 1000.0
-    ));
-    s.push_str(&format!(
-        "Checks: {} pass | {} warn | {} fail | {} timeout | {} skip | Hygiene findings: {}\n",
-        report.totals.passed,
-        report.totals.warned,
-        report.totals.failed,
-        report.totals.timed_out,
-        report.totals.skipped,
-        report.hygiene_findings.len()
-    ));
+    );
 
-    if !report.checks.is_empty() {
-        s.push('\n');
-        for c in &report.checks {
-            let secs = c.duration_ms as f64 / 1000.0;
-            let detail = if c.summary.is_empty() {
-                String::new()
-            } else {
-                format!(" — {}", c.summary)
-            };
-            s.push_str(&format!(
-                "[{:<7}] {:<28} {:<30} ({:>5.2}s){}\n",
-                c.status.badge(),
-                c.target,
-                c.name,
-                secs,
-                detail
-            ));
-            if (verbose || c.status != CheckStatus::Pass) && !c.output_tail.is_empty() {
-                for line in &c.output_tail {
-                    s.push_str(&format!("    | {line}\n"));
-                }
-            }
+    for c in &report.checks {
+        let tail: &[String] = if verbose || c.status != CheckStatus::Pass {
+            &c.output_tail
+        } else {
+            &[]
+        };
+        let detail = summary_worth_showing(c, tail)
+            .map(|summary| format!(" — {summary}"))
+            .unwrap_or_default();
+        s.push_str(&format!(
+            "[{:<7}] {:<28} {:<30} ({:>5.2}s){}\n",
+            c.status.badge(),
+            c.target,
+            c.name,
+            c.duration_ms as f64 / 1000.0,
+            detail
+        ));
+        for line in tail {
+            s.push_str(&format!("    | {line}\n"));
         }
     }
 
-    if !report.hygiene_findings.is_empty() {
-        s.push_str("\nHygiene findings:\n");
-        for f in &report.hygiene_findings {
-            let sev = match f.severity {
-                FindingSeverity::Error => "ERR ",
-                FindingSeverity::Warn => "WARN",
-            };
-            let loc = match f.line {
-                Some(n) => format!("{}:{}", f.path, n),
-                None => f.path.clone(),
-            };
-            s.push_str(&format!("  [{sev}] ({}) {} — {}\n", f.rule, loc, f.message));
-        }
+    for f in &report.hygiene_findings {
+        let sev = match f.severity {
+            FindingSeverity::Error => "ERR ",
+            FindingSeverity::Warn => "WARN",
+        };
+        let loc = match f.line {
+            Some(n) => format!("{}:{}", f.path, n),
+            None => f.path.clone(),
+        };
+        s.push_str(&format!("[{sev}] ({}) {} — {}\n", f.rule, loc, f.message));
     }
 
     s
 }
 
-pub fn render_detect_human(root: &str, targets: &[TargetInfo]) -> String {
-    let mut s = String::new();
-    s.push_str(&format!(
-        "tesla detect: {} target(s) under {root}\n",
-        targets.len()
-    ));
+/// What ran and what came of it, such as `9 passed, 1 failed | hygiene clean`.
+fn headline(report: &RunReport) -> String {
+    let mut parts = Vec::new();
+    if let Some(reason) = &report.no_checks {
+        parts.push(if report.overall_ok {
+            reason.clone()
+        } else {
+            format!("no checks: {reason}")
+        });
+    } else {
+        let t = &report.totals;
+        let counts: Vec<String> = [
+            (t.passed, "passed"),
+            (t.warned, "warned"),
+            (t.failed, "failed"),
+            (t.timed_out, "timed out"),
+            (t.skipped, "skipped"),
+        ]
+        .into_iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, what)| format!("{n} {what}"))
+        .collect();
+        if !counts.is_empty() {
+            parts.push(counts.join(", "));
+        }
+    }
+    if report.hygiene_ran {
+        parts.push(match report.hygiene_findings.len() {
+            0 => "hygiene clean".to_string(),
+            1 => "1 hygiene finding".to_string(),
+            n => format!("{n} hygiene findings"),
+        });
+    }
+    parts.join(" | ")
+}
+
+/// The summary, unless it only repeats a line of the shown output, or is the last line that a
+/// passing build or linter happened to print.
+fn summary_worth_showing<'a>(c: &'a CheckOutcome, tail: &[String]) -> Option<&'a str> {
+    let text = c.summary.trim_end_matches('…');
+    if text.is_empty() || tail.iter().any(|line| line.contains(text)) {
+        return None;
+    }
+    let counts_tests = matches!(c.kind, CheckKind::Test | CheckKind::Custom);
+    (c.status != CheckStatus::Pass || counts_tests).then_some(c.summary.as_str())
+}
+
+pub fn render_detect_human(targets: &[TargetInfo]) -> String {
+    let mut s = format!("tesla detect: {} target(s)\n", targets.len());
     for t in targets {
         s.push_str(&format!(
             "  {:<32} | {:<18} | {} check(s) | {}\n",

@@ -1,11 +1,12 @@
 ---
-title: Local Bot Control Panel
-subtitle: Dual-mode Windows Local + Oracle Cloud VM (SSH/PM2) Discord bot panel.
-category: GUIs
+title: Bot Control Panel
+subtitle: Runs Discord bots on this computer or on a server.
+category: Window Apps
 icon: server
 ---
 
-Crate: `utils/local-bot-control-panel/` (Rust 2024 + `egui`). Ships both as standalone `local-bot-panel` binary and as an embeddable library (`local_bot_control_panel`) mounted inside `project-library`.
+Crate: `utils/local-bot-control-panel/`. Ships as the standalone `local-bot-panel` window app and is also embedded inside [Project Library](/gui/launcher).
 
-- Manages local Windows bots (Job Object process-tree lifecycle) and remote Oracle Cloud VM bots over non-interactive SSH/PM2.
-- Live config (`bot-panel-config.json`) is gitignored and never tracked.
+- Starts, stops and checks local Windows bots together with their child processes.
+- Manages remote Linux server bots over non-interactive SSH and PM2.
+- Live settings (`bot-panel-config.json`) are ignored by Git and never committed.

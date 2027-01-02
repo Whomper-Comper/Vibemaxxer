@@ -78,6 +78,35 @@ export function printHumanClean(clean) {
   }
 }
 
+export function printHumanCi(report) {
+  const shortSha = String(report.commit || "").slice(0, 7);
+  if (report.status === "passed") {
+    const names = report.runs.map((r) => r.name).join(", ");
+    console.log(`CI PASS (${shortSha}): ${report.runs.length} workflow(s) passed (${names}) (${report.elapsed_secs}s)`);
+    return;
+  }
+  if (report.status === "failed") {
+    const total = report.runs.length;
+    const passed = report.runs.filter((r) => r.status === "completed" && ["success", "skipped", "neutral"].includes(r.conclusion)).length;
+    const failed = report.runs.filter((r) => r.status === "completed" && !["success", "skipped", "neutral"].includes(r.conclusion)).length;
+    console.log(`CI FAIL (${shortSha}): ${passed}/${total} passed, ${failed} failed (${report.elapsed_secs}s)`);
+    for (const f of report.failures || []) {
+      const label = [f.workflow, f.job, f.step].filter(Boolean).join(" / ");
+      const tail = f.url ? ` -> ${f.url}` : "";
+      console.log(`  - ${label} (${f.conclusion})${tail}`);
+    }
+    return;
+  }
+  if (report.status === "pending") {
+    const runningRuns = report.runs.filter((r) => r.status !== "completed");
+    const done = report.runs.length - runningRuns.length;
+    const names = runningRuns.map((r) => r.name).join(", ");
+    console.log(`CI PENDING (${shortSha}): ${runningRuns.length} running (${names}), ${done}/${report.runs.length} done after ${report.elapsed_secs}s`);
+    return;
+  }
+  console.log(`CI PENDING (${shortSha}): no GitHub Actions runs started after ${report.elapsed_secs}s`);
+}
+
 export function emitOutput(obj, opts, humanFn) {
   if (opts.json) {
     process.stdout.write(JSON.stringify(obj) + "\n");

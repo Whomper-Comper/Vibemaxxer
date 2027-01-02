@@ -1,15 +1,13 @@
 ---
 title: Pharos
-subtitle: 100% read-only diagnostics CLI for .env diffs, agent sync checks, doctor & token audits.
-category: CLIs
+subtitle: Checks your setup and changes nothing.
+category: Commands
 icon: search
 ---
 
-Crate: `utils/pharos/` (Rust 2024 + `blake3`). Strictly read-only — never mutates files or prints secret values.
+- ⚡ `pharos env .` compares `.env` with `.env.example`: missing, extra, empty and repeated keys. It never prints a value.
+- ⚡ `pharos doctor .` checks toolchains, your Git address, the paths of MCP servers and Python environments
+- ⚡ `pharos sync-status` compares the installed agent files with the repository
+- ⚡ `pharos tokens .` shows what each agent loads into every chat, largest first
 
-## Subcommands
-
-- ⚡ `pharos env [dir] [--json]` — diffs `.env` against `.env.example`/`.env.template`/`.env.sample` (missing, extra, empty, duplicate keys, `.gitignore` status). Never stores or prints values. Exit `1` if issues found.
-- ⚡ `pharos sync-status [--agent antigravity|claude|all] [--json]` — checks every file installed by `sync.mjs`: the shared files, then each agent. Exit `1` on drift or cap breach.
-- ⚡ `pharos doctor [dir] [--agent …] [--scan-library] [--json]` — probes `ant`, `rustc`, `cargo`, `git`, `python`, `firefox`, `gh`, `tesla`; checks Git noreply email privacy, MCP server paths for Antigravity and Claude Code (never reads `env` values), and `.venv` health.
-- ⚡ `pharos tokens [workspace] [--agent …] [--top 10] [--json]` — what each agent loads into every conversation: rules, workspace instructions, skill and command descriptions, plus Antigravity's MCP tool names, cached schemas and brain disk use.
+`--agent antigravity` or `--agent claude` looks at one agent only; without it, Pharos checks every agent it finds. `env` and `sync-status` end with `1` if something is wrong, so scripts can use them.

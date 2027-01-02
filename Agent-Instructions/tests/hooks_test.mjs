@@ -4,7 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { ALLOWED_COMMANDS, ALLOWED_EDITS, ASK_COMMANDS, DENIED_COMMANDS, DENIED_EDITS } from "./guard_cases.mjs";
+import { ALLOWED_COMMANDS, ALLOWED_EDITS, ASK_COMMANDS, DENIED_COMMANDS, DENIED_EDITS, NEVER_APPROVED, PUSHES_APPROVED } from "./guard_cases.mjs";
 
 const scriptDir = path.dirname(path.resolve(process.argv[1]));
 const rootDir = path.dirname(scriptDir);
@@ -53,7 +53,27 @@ for (const [expected, targets] of [
   }
 }
 
-// 5. long-work-ping, against a local stand-in for Discord
+// 5. safety-guard: Antigravity sends the user's message along, so an approved push goes through
+const { decide } = await import("../hooks/safety-guard.mjs");
+const decision = (toolCall, lastUserInput) => decide({ toolCall, lastUserInput }).decision;
+const command = (CommandLine) => ({ name: "run_command", args: { CommandLine } });
+for (const cmd of PUSHES_APPROVED) {
+  assert.equal(decision(command(cmd), "work is finished"), "allow", cmd);
+  assert.equal(decision(command(cmd), "fix this"), "force_ask", cmd);
+  assert.equal(decision(command(cmd)), "force_ask", cmd);
+}
+for (const cmd of NEVER_APPROVED) assert.equal(decision(command(cmd), "push to github"), "force_ask", cmd);
+
+// T3 Code's pull request tools, in both spellings Antigravity has for MCP tools
+const mcp = (ToolName) => ({ name: "call_mcp_tool", args: { ServerName: "t3-code", ToolName } });
+assert.equal(decision(mcp("pull_request_create"), "push to github"), "force_ask");
+assert.equal(decision(mcp("pull_request_create"), "open a pull request"), "allow");
+assert.equal(decision(mcp("pull_request_merge"), "open a pull request"), "force_ask");
+assert.equal(decision({ name: "mcp_t3-code_pull_request_merge", args: {} }), "force_ask");
+assert.equal(decision(mcp("pull_request_list")), "allow");
+assert.equal(decision({ name: "write_file", args: { Path: "C:\\Temp\\vibemaxxer-approvals\\x.json" } }), "force_ask");
+
+// 6. long-work-ping, against a local stand-in for Discord
 const { handle, pingText, readPingSettings, sendPing } = await import("../hooks/long-work-ping.mjs");
 const URL_OK = "https://discord.com/api/webhooks/123456789012345678/abc-DEF_123";
 const USER = "234567890123456789";
@@ -117,7 +137,7 @@ await handle({ hookEventName: "PreInvocation", newTurn: true, conversationId: le
 assert.ok(JSON.parse(fs.readFileSync(timerOf(left), "utf8")).startedAtMs > 1);
 fs.unlinkSync(timerOf(left));
 
-// 6. Settings come from the repository's .env and nowhere else
+// 7. Settings come from the repository's .env and nowhere else
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "vm-ping-"));
 try {
   const settings = (text) => {
@@ -155,7 +175,7 @@ try {
   fs.rmSync(home, { recursive: true, force: true });
 }
 
-// 7. As the agents run it: always valid output, whatever the input
+// 8. As the agents run it: always valid output, whatever the input
 assert.deepEqual(runHook(pingHook, { hookEventName: "Stop", conversationId: "hook-test-none" }), {});
 
-console.log("HOOKS_TESTS_PASSED: 7/7");
+console.log("HOOKS_TESTS_PASSED: 8/8");

@@ -5,6 +5,7 @@ use pharos::sync_check::check_sync_status;
 use pharos::tokens::{run_claude_token_audit, run_token_audit};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use tempfile::TempDir;
 
 #[test]
@@ -40,6 +41,25 @@ fn env_diff_never_leaks_secret_values() {
     assert_eq!(pair.extra_in_env, vec!["EXTRA_KEY"]);
     assert_eq!(pair.empty_keys, vec!["EMPTY_KEY"]);
     assert_eq!(pair.duplicate_keys, vec!["API_KEY"]);
+
+    // The text names the keys as well, so nobody needs --json to act on it.
+    let out = Command::new(env!("CARGO_BIN_EXE_pharos"))
+        .arg("env")
+        .arg(root)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in [
+        "[missing  ] REQUIRED_MISSING",
+        "[extra    ] EXTRA_KEY",
+        "[empty    ] EMPTY_KEY",
+        "[duplicate] API_KEY",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+    for value in [canary, "extra_secret", "dup_secret"] {
+        assert!(!text.contains(value), "Pharos must NEVER print values");
+    }
 }
 
 fn put(root: &Path, rel: &str, body: &str) {
@@ -52,20 +72,32 @@ fn put(root: &Path, rel: &str, body: &str) {
 fn synced_home() -> (TempDir, PathBuf, PathBuf) {
     let tmp = TempDir::new().unwrap();
     let (repo, home) = (tmp.path().join("repo"), tmp.path().join("home"));
-    let copies: [(&str, &[&str]); 10] = [
+    let copies: [(&str, &[&str]); 13] = [
         (
             "Agent-Instructions/rules/AGENTS.md",
             &[".gemini/AGENTS.md", ".claude/vibemaxxer/AGENTS.md"],
         ),
         (
             "Agent-Instructions/hooks/hooks.json",
-            &[".gemini/config/hooks.json"],
+            &[
+                ".gemini/config/hooks.json",
+                ".t3/userdata/providers/antigravity/main/config/hooks.json",
+            ],
+        ),
+        (
+            "Agent-Instructions/hooks/user-approval.mjs",
+            &[
+                ".vibemaxxer/hooks/user-approval.mjs",
+                ".gemini/config/hooks/user-approval.mjs",
+                ".claude/vibemaxxer/hooks/user-approval.mjs",
+            ],
         ),
         (
             "Agent-Instructions/hooks/safety-guard.mjs",
             &[
                 ".vibemaxxer/hooks/safety-guard.mjs",
                 ".gemini/config/hooks/safety-guard.mjs",
+                ".claude/vibemaxxer/hooks/safety-guard.mjs",
             ],
         ),
         (
@@ -73,11 +105,15 @@ fn synced_home() -> (TempDir, PathBuf, PathBuf) {
             &[
                 ".vibemaxxer/hooks/long-work-ping.mjs",
                 ".gemini/config/hooks/long-work-ping.mjs",
+                ".claude/vibemaxxer/hooks/long-work-ping.mjs",
             ],
         ),
         (
             "claude/hooks/claude-hook-adapter.mjs",
-            &[".vibemaxxer/hooks/claude-hook-adapter.mjs"],
+            &[
+                ".vibemaxxer/hooks/claude-hook-adapter.mjs",
+                ".claude/vibemaxxer/hooks/claude-hook-adapter.mjs",
+            ],
         ),
         (
             "Agent-Instructions/scripts/finish-push.mjs",
@@ -92,6 +128,14 @@ fn synced_home() -> (TempDir, PathBuf, PathBuf) {
                 ".vibemaxxer/scripts/finish-push/util.mjs",
                 ".gemini/config/scripts/finish-push/util.mjs",
             ],
+        ),
+        (
+            "Agent-Instructions/scripts/chompzilla.mjs",
+            &[".vibemaxxer/scripts/chompzilla.mjs"],
+        ),
+        (
+            "Agent-Instructions/scripts/chompzilla/run.mjs",
+            &[".vibemaxxer/scripts/chompzilla/run.mjs"],
         ),
         (
             "Agent-Instructions/scripts/vibemaxxer.mjs",
@@ -125,19 +169,42 @@ fn synced_home() -> (TempDir, PathBuf, PathBuf) {
         ".claude/CLAUDE.md",
         "# Mine\n<!-- vibemaxxer:start -->\n@C:/x/vibemaxxer/AGENTS.md\n@C:/x/vibemaxxer/CLAUDE-OVERLAY.md\n<!-- vibemaxxer:end -->\n",
     );
-    let hook = serde_json::json!([{ "hooks": [{ "command": "ant C:/x/.vibemaxxer/hooks/claude-hook-adapter.mjs" }] }]);
+    put(
+        &repo,
+        "Agent-Instructions/scripts/sync.mjs",
+        "const GUARDED_TOOLS = \"Bash|Monitor\";",
+    );
     put(
         &home,
         ".claude/settings.json",
-        &serde_json::json!({ "hooks": { "PreToolUse": hook, "UserPromptSubmit": hook, "Stop": hook } })
-            .to_string(),
+        &claude_settings("Bash|Monitor"),
     );
     put(
         &home,
         ".claude/commands/vm-tidy.md",
         "Follow C:/x/.vibemaxxer/actions/tidy.md",
     );
+    let info = serde_json::json!({ "repo": repo });
+    put(&home, ".vibemaxxer/source.json", &info.to_string());
     (tmp, repo.join("Agent-Instructions"), home)
+}
+
+/// The user's own hook plus ours, which guards `tools`.
+fn claude_settings(tools: &str) -> String {
+    let ours =
+        serde_json::json!([{ "command": "ant C:/x/.vibemaxxer/hooks/claude-hook-adapter.mjs" }]);
+    serde_json::json!({
+        "attribution": { "commit": "" },
+        "hooks": {
+            "PreToolUse": [
+                { "matcher": "Read", "hooks": [{ "command": "mine" }] },
+                { "matcher": tools, "hooks": ours },
+            ],
+            "UserPromptSubmit": [{ "hooks": ours }],
+            "Stop": [{ "hooks": ours }],
+        },
+    })
+    .to_string()
 }
 
 #[test]
@@ -148,7 +215,7 @@ fn sync_status_covers_shared_files_and_each_agent() {
 
     let clean = check(None);
     let names: Vec<&str> = clean.scopes.iter().map(|s| s.name.as_str()).collect();
-    assert_eq!(names, ["shared", "antigravity", "claude"]);
+    assert_eq!(names, ["shared", "antigravity", "antigravity-t3", "claude"]);
     assert!(clean.in_sync, "{clean:?}");
 
     // Drift in one agent is reported there and nowhere else.
@@ -157,6 +224,7 @@ fn sync_status_covers_shared_files_and_each_agent() {
     put(&home, ".vibemaxxer/scripts/finish-push/old.mjs", "leftover");
     put(&home, ".claude/skills/demo/old.md", "leftover");
     put(&home, ".claude/settings.json", "{}");
+    fs::remove_file(home.join(".claude/vibemaxxer/hooks/user-approval.mjs")).unwrap();
     let drift = check(Some(AgentArg::All));
     assert!(!drift.in_sync);
     assert_eq!(
@@ -168,11 +236,66 @@ fn sync_status_covers_shared_files_and_each_agent() {
         ["scripts/finish-push/old.mjs"]
     );
     assert_eq!(drift.scopes[1].modified, ["AGENTS.md"]);
-    assert_eq!(drift.scopes[2].modified, ["settings.json"]);
-    assert_eq!(drift.scopes[2].extra_in_managed, ["skills/demo/old.md"]);
+    assert!(drift.scopes[2].in_sync);
+    let claude = &drift.scopes[3];
+    assert_eq!(claude.modified, ["settings.json"]);
+    assert_eq!(
+        claude.missing_in_target,
+        ["vibemaxxer/hooks/user-approval.mjs"]
+    );
+    assert_eq!(claude.extra_in_managed, ["skills/demo/old.md"]);
 
-    let one = check(Some(AgentArg::Antigravity));
+    let one = check(Some(AgentArg::Claude));
     assert_eq!(one.scopes.len(), 2);
+}
+
+#[test]
+fn sync_status_checks_antigravitys_profiles_in_t3_code() {
+    let (_tmp, source, home) = synced_home();
+    let homes = AgentHomes::under(&home);
+    let scope = |agent| {
+        let report = check_sync_status(&source, &homes, &homes.select(Some(agent))).unwrap();
+        let mut scopes = report.scopes.into_iter();
+        scopes.find(|s| s.name == "antigravity-t3")
+    };
+    let profiles = homes.t3_antigravity.clone();
+    put(&profiles, "my second/config/hooks.json", "stale");
+    fs::create_dir_all(profiles.join("new/config")).unwrap();
+    // Neither is a profile that sync.mjs fills.
+    fs::create_dir_all(profiles.join("no config")).unwrap();
+    put(&profiles, "notes.txt", "");
+
+    let t3 = scope(AgentArg::Antigravity).unwrap();
+    assert_eq!(t3.checked_files, 3);
+    assert_eq!(t3.modified, ["my second/config/hooks.json"]);
+    assert_eq!(t3.missing_in_target, ["new/config/hooks.json"]);
+
+    assert!(scope(AgentArg::Claude).is_none());
+    fs::remove_dir_all(&profiles).unwrap();
+    assert!(scope(AgentArg::All).is_none());
+}
+
+#[test]
+fn sync_status_notices_settings_and_sources_of_an_older_install() {
+    let (_tmp, source, home) = synced_home();
+    let homes = AgentHomes::under(&home);
+    let check = || check_sync_status(&source, &homes, &homes.select(None)).unwrap();
+
+    // The guard would not see commands from the Monitor tool.
+    put(&home, ".claude/settings.json", &claude_settings("Bash"));
+    // The `vibemaxxer` command would work in another copy of the repository.
+    put(
+        &home,
+        ".vibemaxxer/source.json",
+        "{\"repo\":\"C:/gone/repo\"}",
+    );
+    let report = check();
+    assert_eq!(report.scopes[0].modified, ["source.json"]);
+    assert_eq!(report.scopes[3].modified, ["settings.json"]);
+
+    // A checkout without this script is no error.
+    fs::remove_file(source.join("scripts/chompzilla.mjs")).unwrap();
+    assert_eq!(check().scopes[0].modified, ["source.json"]);
 }
 
 #[test]

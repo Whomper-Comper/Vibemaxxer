@@ -1,57 +1,69 @@
 ---
 name: session-handoff
 description: >-
-  Write HANDOFF.md, auto-delete only unambiguously safe temp files & list
-  uncertain files in Delete-Request. Use when making a handoff or switching chats.
+  Write HANDOFF.md, clean up temp files and open the next chat. Use for a handoff or
+  switching chats.
 ---
 
-# Session Handoff, Safe Cleanup & `Delete-Request`
+# Session Handoff
 
-## Step 1: Gather Ground Truth
-1. Run `radiant trail .` (or `radiant map .` + `git status --short`) to gather Git state, new `TODO`/`FIXME` breadcrumbs, active project ports, and Tier A/B untracked candidates in one command.
-2. Stop temporary background servers/processes you started during this session (`magnetar ports list --json` / `magnetar ports kill --port <N> --dry-run`).
-3. Note what finished, what remains open/blocked, and touched files.
+## 1. Collect the facts
 
-## Step 2: 3-Tier Cleanup Triage
-- **Tier A — Safe to Auto-Delete Now**: Only 100% disposable session temps (`tmp_*`, `debug_*`, `scratch_*`, temporary `*.tmp`/`*.log`, superseded temp exports) that are untracked and not user-authored.
-- **Tier B — Uncertain → `Delete-Request` (DO NOT DELETE)**: Older/legacy scripts (`*_old.*`, `*.bak`, `backup/`), old plans/docs/drafts, untracked files not created this session, build/dist artifacts the user may still be testing, unused deps, or empty legacy dirs.
-- **Tier C — Never Delete**: Active source, tests, lockfiles, configs, `.env`/secrets, DBs, user media/datasets, `.git/`.
+- `radiant trail .` shows Git state, new `TODO`/`FIXME` notes, active ports, and untracked files sorted into A and B (below).
+- `magnetar ps <project>` lists programs still running from the project. Stop the ones you started: `magnetar ps <project> --stop` if they are all yours, otherwise `magnetar ports kill --pid <PID>`. Preview both with `--dry-run`.
 
-## Step 3: Write or Update `HANDOFF.md`
-Use this compact structure at project root (or update the established handoff doc):
+## 2. Sort the leftovers
+
+- **A, delete now**: only this session's temporary files that are certainly disposable, untracked and not written by the user (`tmp_*`, `debug_*`, `scratch_*`, temporary `*.tmp` and `*.log`, replaced exports).
+- **B, never delete, list in the `Delete-Request`**: old scripts (`*_old.*`, `*.bak`, `backup/`), old plans, docs and drafts, untracked files from before this session, build output the user may still be testing, unused dependencies, empty old folders.
+- **C, never touch**: source, tests, lockfiles, configs, `.env` and other secrets, databases, the user's media and datasets, `.git/`.
+
+## 3. Write `HANDOFF.md`
+
+In the project root, or update the handoff file the project already has:
 
 ```markdown
-# Session Handoff — <YYYY-MM-DD>
+# Session Handoff, <YYYY-MM-DD>
 
-## Goal & Current State
-- **Goal**: <1–2 sentences>
-- **Status**: <Done / In Progress / Blocked>
-- **Branch / Git state**: `<branch>` — <clean / N modified / N untracked>
+## Goal and State
+- **Goal**: <1 or 2 sentences>
+- **Status**: <done / in progress / blocked>
+- **Git**: `<branch>`, <clean / N modified / N untracked>
 
-## Completed This Session
-- <Concrete change + clickable file link>
+## Done This Session
+- <change, with a link to the file>
 
-## Open Issues / Blockers
-- <Exact error, failing check, or open question> (or `None`)
+## Open Issues
+- <exact error, failing check or open question, or `None`>
 
-## Key Files & Verified Commands
-- `[file](file:///...)` — <role>
-- Verify: `<exact tested command>`
+## Key Files and Tested Commands
+- `[file](file:///...)`: <role>
+- Verify: `<exact command that was run>`
 
-## Immediate Next Step
-1. <Exact first action for the next chat>
+## Next Step
+1. <exact first action for the next chat>
 
-## Cleanup Summary
-- **Deleted (safe temp files)**: <paths, or `None`>
+## Deleted
+- <paths of temporary files, or `None`>
 
 ## Delete-Request (Needs Your Approval)
-<Either `None — no uncertain files found.` or per item:>
-- **`[filename](file:///exact/path)`** *(size, last modified)*
-  - **What it is**: <brief description>
+<`None`, or for each item:>
+- **`[name](file:///exact/path)`** *(size, last change)*
+  - **What it is**: <short description>
   - **Why it looks obsolete**: <reason>
-  - **Why I didn't delete it (risk)**: <why it might still be needed>
+  - **Why I kept it**: <how it might still be needed>
 ```
 
-## Step 4: Chat Reply Format
-1. Link [HANDOFF.md](file:///...) with a 2–3 line summary (status, safe temps cleaned, next step).
-2. Always include the **`Delete-Request`** section directly in chat (or `Delete-Request: none`). Wait for explicit approval before deleting any Tier B item.
+## 4. Open the next chat (T3 Code only)
+
+If you have tools whose names contain `t3_`, call `t3_thread_launch` with a short `title` and this `message`:
+
+> Read HANDOFF.md. Tell me in a few lines where things stand and what comes next, then wait for my go.
+
+- If the user asked to carry on right away, end the message with "then carry on with the next step" instead.
+- The chat opens in the same project. In a worktree, also pass `workspaceStrategy` `{"type": "existing_worktree", "worktreePath": "<this folder>"}`; otherwise it starts in the main checkout, where the file is missing.
+
+## 5. Reply
+
+- Link `HANDOFF.md` (and the new chat), with 2 or 3 lines: status, what you deleted, next step.
+- Always include the `Delete-Request`, or `Delete-Request: none`, and wait for explicit approval before deleting anything from B.

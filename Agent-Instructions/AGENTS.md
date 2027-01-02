@@ -1,18 +1,9 @@
-# Agent-Instructions Maintenance Rules
+# Maintaining Agent-Instructions
 
-This folder (`Agent-Instructions/`) is the single source of truth for the rules, skills, hooks and scripts of every coding agent.
+This folder is the only source of the rules, skills, hooks and scripts of every coding agent.
 
-## Workflow Rules
-
-1. **Edit here, then sync**: Edit `rules/AGENTS.md`, `skills/*/`, `hooks/*`, `scripts/finish-push.mjs`, or `../actions/*` in this repo and run `ant .\scripts\sync.mjs` to install for every agent found (`--agent antigravity|claude|all` to choose).
-2. **Watch token budgets**: Keep `rules/AGENTS.md` well under `19,000` B warn / `24,000` B hard cap (target `< 10 KB`) and keep each skill's idle frontmatter description `< 260` B (`pharos tokens .`). Move detailed manuals into `skills/*/SKILL.md`, `references/`, or `docs/`.
-3. **Keep hooks fast & stdout-clean**: `hooks/safety-guard.mjs` and `hooks/long-work-ping.mjs` run via `%USERPROFILE%\.ant\bin\ant.exe`. Keep them importable (`decide`, `handle`), because the Claude Code adapter calls them directly. Emit strictly one JSON object to `stdout`, never block `Stop` if offline, and test against synthetic JSON payloads after edits.
-4. **Portable paths**: Always use `%USERPROFILE%`, `~`, or `os.homedir()` — never hardcode personal usernames.
-5. **Verify after edits**:
-   - `ant .\scripts\sync.mjs --dry-run` then `ant .\scripts\sync.mjs`
-   - `tesla run .. --only ant --json` (hooks, sync, installer, 3 finish-push files, Claude adapter, website)
-   - `pharos sync-status --json` & `pharos tokens .` (or `cargo run --quiet --manifest-path ..\utils\pharos\Cargo.toml -- ...`)
-
-## Current Status
-
-- 16 rules (~9.6 KB), 11 skills (10 stable + WIP `ssh-remote-ops`), 4 playbooks, 2 hooks, `finish-push.mjs` and `vibemaxxer.mjs`. Shared files live in `~/.vibemaxxer`; copies stay in `~/.gemini/config/` for older prompts. Guard cases for both agents are in `tests/guard_cases.mjs`.
+1. **Edit here, then sync.** Change `rules/AGENTS.md`, `skills/`, `hooks/`, `scripts/` or `../actions/`, never the installed copies. Then run `vibemaxxer sync --dry-run` and `vibemaxxer sync`, which covers every agent found (`--agent antigravity|claude|all` to choose) and Antigravity's separate profile in T3 Code.
+2. **Keep it small: every chat loads it again.** `rules/AGENTS.md` stays under 10,000 B (Tesla warns at 19,000 B, agents cut it off at 24,000 B), each skill description under 260 B and as short as it can be. Details go into `skills/*/SKILL.md`, `references/` or `docs/`. Measure with `pharos tokens .`.
+3. **Hooks** run with `%USERPROFILE%\.ant\bin\ant.exe` around every command, so keep them fast. They print exactly one JSON object and never hold up `Stop` when offline. The Claude Code adapter imports `decide`, `handle`, `noteApprovals` and `notedApprovals`: keep those exports. Try every change with made-up JSON input, and add guard decisions to `tests/guard_cases.mjs`, which covers both agents.
+4. **Paths**: `%USERPROFILE%`, `~` or `os.homedir()`, never a real user name.
+5. **Check**: `tesla run .. --only ant` (every ANT suite), then `pharos sync-status` and `pharos tokens .`.

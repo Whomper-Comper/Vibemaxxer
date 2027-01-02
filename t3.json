@@ -10,8 +10,9 @@
     { "name": "Toolchain doctor", "command": "pharos doctor", "icon": "debug" },
     { "name": "Token audit", "command": "pharos tokens", "icon": "debug" },
     { "name": "Ports in use", "command": "magnetar ports list", "icon": "debug" },
+    { "name": "Running programs", "command": "magnetar ps", "icon": "debug" },
     { "name": "Disk audit", "command": "magnetar audit", "icon": "debug" },
-    { "name": "Validate library", "command": "project-sync validate", "icon": "lint" },
+    { "name": "Validate library", "command": "dyson validate", "icon": "lint" },
     { "name": "Project Library", "command": "project-library", "icon": "play" },
     { "name": "Duplicate finder", "command": "czkawka-lite", "icon": "play" },
     { "name": "Bot panel", "command": "local-bot-panel", "icon": "play" }

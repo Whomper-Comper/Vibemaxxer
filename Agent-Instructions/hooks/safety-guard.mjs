@@ -1,8 +1,14 @@
+// Asks before an agent pushes, destroys work or builds an EXE, and protects policy files.
+// A push or pull request the user just asked for is let through (see user-approval.mjs).
+
 import fs from "node:fs";
 import path from "node:path";
+import { APPROVAL_FOLDER, approvals } from "./user-approval.mjs";
 
 const PROTECTED_WRITE_REASON =
   "Immutable Policy Guard: Agents cannot modify `access-policy.toml` or `discord-bot/.env`. Only the user edits these files.";
+
+const APPROVAL_REASON = "Rule 2 Guard: only the user's own message can approve a push, so agents must leave these notes alone.";
 
 function emit(obj) {
   process.stdout.write(JSON.stringify(obj) + "\n");
@@ -16,7 +22,37 @@ function normalizeCmdName(raw) {
   return base.replace(/\.(exe|cmd|bat|ps1|com)$/i, "");
 }
 
-// Splits a shell command line into segments separated by unquoted ; | && || \n
+const HEREDOC = /(?<!<)<<(-?)\s*(?:\\|(["']))?([A-Za-z_][\w-]*)\2?/g;
+const RUN_BY_SHELL = /\b(?:bash|sh|zsh|dash|ksh|cmd|powershell|pwsh|ssh|eval|iex|invoke-expression)\b|\.(?:ps1|bat)\b/i;
+
+// Removes the text of heredocs and PowerShell here-strings: it is data, and an apostrophe in
+// it would otherwise hide every command that follows. Text that a shell runs, or that is
+// written to a script, stays and is checked like any command.
+function withoutInlineText(input) {
+  const lines = input.split(/\r?\n/);
+  const kept = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const open = line.match(/@(["'])\s*$/);
+    if (open) {
+      const end = lines.findIndex((l, j) => j > i && l.trimStart().startsWith(`${open[1]}@`));
+      if (end > 0 && !RUN_BY_SHELL.test(line) && !RUN_BY_SHELL.test(lines[end])) {
+        lines[end] = `${line.slice(0, open.index)}''${lines[end].trimStart().slice(2)}`;
+        i = end - 1;
+        continue;
+      }
+    }
+    kept.push(line);
+    if (RUN_BY_SHELL.test(line)) continue;
+    for (const [, dash, , word] of line.matchAll(HEREDOC)) {
+      const end = lines.findIndex((l, j) => j > i && (dash ? l.replace(/^\t+/, "") : l) === word);
+      if (end > 0) i = end;
+    }
+  }
+  return kept.join("\n");
+}
+
+// Splits a shell command line into segments separated by unquoted ; | & { && || \n
 // and returns tokens with quote metadata so quoted text (like commit messages)
 // does not cause false positives.
 function splitSegments(input) {
@@ -104,6 +140,12 @@ function splitSegments(input) {
       i++;
       continue;
     }
+    // A block (`if (...) { git push }`), or `&` between two commands. At the start of a
+    // command `&` is PowerShell's call operator, and `${x}` is a variable.
+    if (!hasToken && (ch === "{" || (ch === "&" && current.length > 0 && /\s|^$/.test(next ?? "")))) {
+      pushSegment();
+      continue;
+    }
 
     if (/\s/.test(ch)) {
       pushToken();
@@ -118,7 +160,7 @@ function splitSegments(input) {
   return segments;
 }
 
-function inspectFinishPushArgs(scriptArgs) {
+function inspectFinishPushArgs(scriptArgs, approved) {
   const valueFlags = new Set([
     "--repo",
     "--title",
@@ -146,39 +188,46 @@ function inspectFinishPushArgs(scriptArgs) {
     if (a.startsWith("-")) continue;
     if (!sub) sub = a;
   }
-  if (isReadOnlyFlag || sub === "audit" || sub === "clean" || sub === "help") {
-    return null;
-  }
+  if (isReadOnlyFlag || ["audit", "ci", "clean", "help"].includes(sub)) return null;
+  // Approving a push does not approve deleting logs or worktrees.
+  const extra = scriptArgs.some((a) => /^--(?:clean-)?(?:logs|worktrees|all)$/.test(a)) || (scriptArgs.includes("--pr") && !approved.pr);
+  if (approved.push && !extra) return null;
   return "Rule 2 Guard: `finish-push.mjs push` commits and pushes to GitHub and requires explicit user authorization.";
 }
 
-function checkSegment(tokens, depth = 0) {
+// Words that can stand in front of a command.
+const BEFORE_COMMAND = new Set(["", "&", ".", "if", "elif", "then", "else", "do", "while", "until", "time", "exec", "command", "sudo", "nohup", "env", "xargs"]);
+
+/** A push that only adds commits. Forcing, deleting and mirroring need their own yes. */
+const addsOnly = (args) => !args.some((a) => /^(?:--(?:force|delete|mirror|prune)|-[a-z]*[df]|\+|:.)/.test(a));
+
+/** Returns why this command needs the user, or null. */
+function checkSegment(tokens, approved, depth = 0) {
   if (!tokens.length || depth > 2) return null;
 
   let idx = 0;
-  // Skip leading PowerShell call operators (& or .) and VAR=val assignments
-  while (idx < tokens.length) {
-    const v = tokens[idx].value;
-    if (!tokens[idx].quoted && (v === "&" || v === "." || /^[A-Za-z_][A-Za-z0-9_]*=/.test(v))) {
-      idx++;
-      continue;
-    }
-    break;
+  let first = "";
+  for (; idx < tokens.length; idx++) {
+    const { value, quoted } = tokens[idx];
+    const captured = value.match(/^[A-Za-z_]\w*=\$\(([\s\S]+)\)$/); // OUT="$(git push)"
+    if (captured) return inspectCommandLine(captured[1], approved, depth + 1)?.reason ?? null;
+    first = quoted ? value : value.replace(/^(?:[A-Za-z_]\w*=(?=\$\())?(?:\$?\(|!)+/, "");
+    if (quoted || !(BEFORE_COMMAND.has(first.toLowerCase()) || /^[A-Za-z_]\w*=/.test(first))) break;
   }
   if (idx >= tokens.length) return null;
 
-  const cmd = normalizeCmdName(tokens[idx].value);
+  const cmd = normalizeCmdName(first);
   const rest = tokens.slice(idx + 1);
-  const lowerArgs = rest.map((t) => t.value.toLowerCase());
+  const lowerArgs = rest.map((t) => (t.quoted ? t.value : t.value.replace(/[)}]+$/, "")).toLowerCase());
 
-  // Unwrap shell invocations (cmd /c "...", powershell -Command "...", bash -c "...")
-  if (cmd === "cmd" || cmd === "powershell" || cmd === "pwsh" || cmd === "bash" || cmd === "sh") {
-    for (let i = 0; i < rest.length - 1; i++) {
-      const f = lowerArgs[i];
-      if (f === "/c" || f === "-c" || f === "-command" || f === "-cmd") {
-        const nested = inspectCommandLine(rest[i + 1].value, depth + 1);
-        if (nested) return nested;
-      }
+  // Unwrap shell invocations (cmd /c ..., powershell -Command "...", bash -lc "...")
+  if (["cmd", "powershell", "pwsh", "bash", "sh"].includes(cmd)) {
+    const at = lowerArgs.findIndex((f) => /^(?:\/[ck]|-command|-cmd|-[a-z]*c)$/.test(f));
+    if (at >= 0 && at < rest.length - 1) {
+      // cmd and PowerShell run the whole rest of the line, bash only the next argument.
+      const script = cmd.endsWith("sh") && cmd !== "pwsh" ? rest[at + 1].value : rest.slice(at + 1).map((t) => t.value).join(" ");
+      const nested = inspectCommandLine(script, approved, depth + 1);
+      if (nested) return nested.reason;
     }
   }
 
@@ -201,7 +250,7 @@ function checkSegment(tokens, depth = 0) {
     const sub = lowerArgs[gi] || "";
     const subArgs = lowerArgs.slice(gi + 1);
 
-    if (sub === "push") {
+    if (sub === "push" && !(approved.push && addsOnly(subArgs))) {
       return "Rule 2 Guard: `git push` requires explicit user authorization to push to GitHub.";
     }
     if (sub === "reset" && subArgs.includes("--hard")) {
@@ -222,14 +271,15 @@ function checkSegment(tokens, depth = 0) {
   if (cmd === "gh") {
     const a0 = lowerArgs[0] || "";
     const a1 = lowerArgs[1] || "";
-    if ((a0 === "pr" && a1 === "merge") || (a0 === "release" && a1 === "create") || (a0 === "repo" && a1 === "delete")) {
+    const opensPr = a0 === "pr" && a1 === "create" && !approved.pr;
+    if (opensPr || (a0 === "pr" && a1 === "merge") || (a0 === "release" && a1 === "create") || (a0 === "repo" && a1 === "delete")) {
       return `Rule 2 Guard: \`gh ${a0} ${a1}\` modifies remote GitHub state and requires explicit confirmation.`;
     }
   }
 
-  // Rule 2: finish-push.mjs helper & finish-push shim (force_ask on push; allow audit, clean, help, and --dry-run)
+  // Rule 2: finish-push.mjs helper & finish-push shim (force_ask on push; allow audit, ci, clean, help, and --dry-run)
   if (cmd === "finish-push") {
-    const reason = inspectFinishPushArgs(lowerArgs);
+    const reason = inspectFinishPushArgs(lowerArgs, approved);
     if (reason) return reason;
   }
 
@@ -239,7 +289,7 @@ function checkSegment(tokens, depth = 0) {
       return base === "finish-push.mjs" || base === "finish-push.ts" || base === "finish-push";
     });
     if (finishIdx >= 0) {
-      const reason = inspectFinishPushArgs(lowerArgs.slice(finishIdx + 1));
+      const reason = inspectFinishPushArgs(lowerArgs.slice(finishIdx + 1), approved);
       if (reason) return reason;
     }
 
@@ -279,8 +329,8 @@ function checkSegment(tokens, depth = 0) {
         }
         if (v === "-c" || v === "--call") {
           if (execRest[ei + 1]) {
-            const nested = inspectCommandLine(execRest[ei + 1].value, depth + 1);
-            if (nested) return nested;
+            const nested = inspectCommandLine(execRest[ei + 1].value, approved, depth + 1);
+            if (nested) return nested.reason;
           }
           break;
         }
@@ -291,7 +341,7 @@ function checkSegment(tokens, depth = 0) {
         break;
       }
       if (ei < execRest.length) {
-        const nested = checkSegment(execRest.slice(ei), depth + 1);
+        const nested = checkSegment(execRest.slice(ei), approved, depth + 1);
         if (nested) return nested;
       }
     }
@@ -329,7 +379,7 @@ function checkSegment(tokens, depth = 0) {
   if ((cmd === "npx" || cmd === "bunx" || cmd === "pnpx") && rest.length > 0) {
     const firstNonFlagIdx = rest.findIndex((t) => !t.value.startsWith("-"));
     if (firstNonFlagIdx >= 0) {
-      const nested = checkSegment(rest.slice(firstNonFlagIdx), depth + 1);
+      const nested = checkSegment(rest.slice(firstNonFlagIdx), approved, depth + 1);
       if (nested) return nested;
     }
   }
@@ -349,9 +399,10 @@ function isProtectedPolicyTarget(rawPath) {
   return false;
 }
 
-function inspectCommandLine(commandLine, depth = 0) {
+function inspectCommandLine(commandLine, approved, depth = 0) {
   if (!commandLine || typeof commandLine !== "string") return null;
-  const lc = commandLine.toLowerCase();
+  const commands = withoutInlineText(commandLine);
+  const lc = commands.toLowerCase();
   if (
     lc.includes("access-policy.toml") ||
     (lc.includes("discord-antigravity-mcp") && lc.includes(".env") && !lc.includes(".env.example"))
@@ -366,30 +417,43 @@ function inspectCommandLine(commandLine, depth = 0) {
       };
     }
   }
-  const segments = splitSegments(commandLine);
-  for (const seg of segments) {
-    const reason = checkSegment(seg, depth);
+  if (lc.includes(APPROVAL_FOLDER)) return { decision: "force_ask", reason: APPROVAL_REASON };
+  for (const seg of splitSegments(commands)) {
+    const reason = checkSegment(seg, approved, depth);
     if (reason) return { decision: "force_ask", reason };
   }
+  return null;
+}
+
+/** T3 Code's pull request tools change GitHub without a command line. */
+function inspectPullRequestTool(toolName, approved) {
+  const [, action] = toolName.match(/(?:^|_)pull_request_(create|merge)$/) || [];
+  if (action === "merge") return "Rule 2 Guard: merging a pull request changes GitHub and requires explicit user authorization.";
+  if (action === "create" && !approved.pr) return "Rule 2 Guard: this pushes the branch and opens a pull request, which requires explicit user authorization.";
   return null;
 }
 
 // Decides on one tool call. Pure function, so agent adapters can call it without
 // starting another process.
 export function decide(payload) {
-  const toolName = String(payload?.toolCall?.name || "").toLowerCase();
   const args = payload?.toolCall?.args || {};
+  const calledName = String(payload?.toolCall?.name || "").toLowerCase();
+  const toolName = calledName === "call_mcp_tool" ? String(args.ToolName || "").toLowerCase() : calledName;
+  // Antigravity sends the user's message with every call; the Claude Code adapter sends
+  // what it noted when the message arrived.
+  const approved = payload?.approvals ?? approvals(payload?.lastUserInput);
 
   if (toolName === "write_file" || toolName === "edit_file") {
-    const targetPath = args.Path ?? args.path ?? args.TargetFile ?? "";
-    if (isProtectedPolicyTarget(targetPath)) {
-      return { decision: "deny", reason: PROTECTED_WRITE_REASON };
-    }
+    const targetPath = String(args.Path ?? args.path ?? args.TargetFile ?? "");
+    if (isProtectedPolicyTarget(targetPath)) return { decision: "deny", reason: PROTECTED_WRITE_REASON };
+    if (targetPath.toLowerCase().includes(APPROVAL_FOLDER)) return { decision: "force_ask", reason: APPROVAL_REASON };
     return { decision: "allow" };
   }
 
+  const pullRequest = inspectPullRequestTool(toolName, approved);
+  if (pullRequest) return { decision: "force_ask", reason: pullRequest };
   const cmdLine = args.CommandLine ?? args.commandLine ?? args.command ?? "";
-  return inspectCommandLine(cmdLine) || { decision: "allow" };
+  return inspectCommandLine(cmdLine, approved) || { decision: "allow" };
 }
 
 function main() {

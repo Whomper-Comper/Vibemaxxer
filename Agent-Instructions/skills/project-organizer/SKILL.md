@@ -1,19 +1,15 @@
 ---
 name: project-organizer
 description: >-
-  Audit and reorganize a messy project (folder layout, git mv, docs/.gitignore
-  hygiene & Delete-Request triage) without breaking imports or Git history.
+  Reorganize one messy project (folders, docs, leftovers) without breaking imports or Git
+  history.
 ---
 
 # Project Organizer
 
-Default to **plan-first (`/plan`)**: inspect structure (`radiant map .`), imports, and Git state read-only and present a complete Before → After move table before moving or deleting files.
+Plan first (`/plan`): look at the structure (`radiant map .`), imports and Git state read-only, and show a complete before → after table before moving or deleting anything. Follow `%USERPROFILE%\.vibemaxxer\actions\organize-project.md` (otherwise `Vibecode-QOL\actions\`).
 
-## Playbook
-Read `%USERPROFILE%\.vibemaxxer\actions\organize-project.md` (fallback: `Vibecode-QOL\actions\organize-project.md`).
-
-## Non-Negotiable Safety Guards
-1. **Preserve user work & history**: Read `AGENTS.md`, `README.md`, `HANDOFF.md`, and `git status --short` first; keep unrelated edits untouched and use `git mv` for tracked moves.
-2. **Minimal churn**: Match stack idioms without over-engineering; flag any public API, CLI flag, or script break in `/plan`.
-3. **3-tier `Delete-Request` triage (Rule 8)**: Never auto-delete uncertain legacy scripts, backups, old docs, or untracked user files — list them with path, size, last-modified, why obsolete, and risk.
-4. **Verify & sync**: Re-run non-EXE checks (`tesla run . --json`), grep for stale path references, and run `project-sync sync` + `validate` if under `%USERPROFILE%\Downloads\Projects`.
+1. **Keep the user's work and history**: read `AGENTS.md`, `README.md`, `HANDOFF.md` and `git status --short` first, leave unrelated edits alone, and move tracked files with `git mv`.
+2. **Change little**: follow the stack's conventions without over-engineering. Name in the plan every public API, command line flag or script that would break.
+3. **Uncertain files**: never delete old scripts, backups, old docs or untracked user files on your own. List them in a `Delete-Request` with path, size, last change, why they look obsolete, and the risk.
+4. **Verify**: run `tesla run .`, search for the old paths, and inside the projects folder run `dyson sync` and `dyson validate`.

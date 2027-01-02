@@ -1,22 +1,22 @@
 ---
-title: 11 Progressive-Disclosure Skills
-subtitle: Idle headers cost ~35–45 tokens each; full playbooks load strictly on demand.
-category: Agent Instructions
+title: Skills
+subtitle: Instructions for special tasks. Agents see only a one-line description until they need one.
+category: For Agents
 icon: sparkles
 ---
 
-Located in `Agent-Instructions/skills/` and installed for Antigravity (`%USERPROFILE%\.gemini\config\skills\`) and Claude Code (`%USERPROFILE%\.claude\skills\`):
+| Skill | For |
+| --- | --- |
+| `ant-js` | JavaScript and TypeScript with ANT |
+| `bug-hunt` | Finding and fixing bugs and slow code |
+| `disk-cleanup` | Freeing disk space, finding duplicate files |
+| `docs-sync` | Updating the docs, committing, pushing, checking GitHub Actions |
+| `project-bootstrap` | Starting a new project |
+| `project-library` | Keeping the projects folder and `library.json` up to date |
+| `project-organizer` | Giving a messy project a clear layout |
+| `session-handoff` | Handing over to the next chat |
+| `ssh-remote-ops` | Linux servers: status, logs, uploads, deployment (in progress) |
+| `universal-test` | Testing a project, shortening long logs |
+| `windows-exe-release` | Building and checking an EXE, only when you ask |
 
-| Skill | Status | Purpose |
-| --- | --- | --- |
-| `ant-js` | Stable | ANT JS/TS runtime CLI, APIs, packages & Windows pitfalls |
-| `project-library` | Stable | `library.json` sync & routing full workspace unification |
-| `bug-hunt` | Stable | Structured local audit & optimization playbook for `"optimize and bughunt"` |
-| `disk-cleanup` | Stable | Surgical Windows/dev/agent data cleanup (Magnetar) & duplicate audits |
-| `docs-sync` | Stable | Pre-push `README.md`/`AGENTS.md` sync & `finish-push.mjs` workflow |
-| `project-bootstrap` | Stable | Clean new repo scaffold (ANT JS/TS or Python) |
-| `project-organizer` | Stable | Single-project reorganization (`git mv`, docs, `Delete-Request`) |
-| `session-handoff` | Stable | `HANDOFF.md` + safe temp cleanup + explained `Delete-Request` (Radiant trail) |
-| `ssh-remote-ops` | WIP | Non-interactive SSH, SCP transfer & Linux deployment from PS 5.1 |
-| `universal-test` | Stable | Multi-stack testing, static hygiene & log compaction (Tesla) |
-| `windows-exe-release` | Stable | Explicit-request-only EXE/installer build & SHA-256 smoke test |
+They live in `Agent-Instructions/skills/`. `vibemaxxer sync` installs them for Antigravity (`%USERPROFILE%\.gemini\config\skills\`) and Claude Code (`%USERPROFILE%\.claude\skills\`).

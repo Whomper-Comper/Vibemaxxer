@@ -105,15 +105,28 @@ fn main() -> Result<ExitCode> {
                 }
                 for p in &report.pairs {
                     println!(
-                        "  {} | env={} | example={} | missing={} | extra={} | empty={} | gitignored={:?}",
+                        "  {} | env={} | example={} | gitignored={}",
                         p.dir,
                         p.env_file.as_deref().unwrap_or("none"),
                         p.example_file.as_deref().unwrap_or("none"),
-                        p.missing_in_env.len(),
-                        p.extra_in_env.len(),
-                        p.empty_keys.len(),
-                        p.gitignored
+                        match p.gitignored {
+                            Some(true) => "yes",
+                            Some(false) => "NO",
+                            None => "unknown",
+                        }
                     );
+                    for (label, keys) in [
+                        ("missing  ", &p.missing_in_env),
+                        ("extra    ", &p.extra_in_env),
+                        ("empty    ", &p.empty_keys),
+                        ("duplicate", &p.duplicate_keys),
+                    ] {
+                        if p.env_file.is_none() && !keys.is_empty() {
+                            println!("    [{label}] all {} keys", keys.len());
+                        } else if !keys.is_empty() {
+                            println!("    [{label}] {}", keys.join(", "));
+                        }
+                    }
                 }
             }
             Ok(if report.ok {

@@ -1,40 +1,38 @@
 ---
 name: ant-js
 description: >-
-  ANT JS/TS runtime (antjs.org) workflows, CLI, packages, APIs & Windows pitfalls.
-  Use when creating, running, debugging, testing, or managing JS/TS with ANT.
+  JS/TS with the ANT runtime (antjs.org): commands, packages, built-in modules,
+  Windows pitfalls.
 ---
 
-# ANT JavaScript & TypeScript Runtime
+# JavaScript and TypeScript with ANT
 
-## 1. Binary & Fallback (Windows)
-- Check `ant --version`; fallback path if `PATH` is stale: `%USERPROFILE%\.ant\bin\ant.exe`.
-- Never silently substitute `node`, `npm`, `npx`, `bun`, `deno`, or Apache Ant. If blocked by a genuine ANT incompatibility, report the error, finish independent work, and ask before switching.
+- `ant` not found: use `%USERPROFILE%\.ant\bin\ant.exe`.
+- Never switch to `node`, `npm`, `npx`, `bun`, `deno` or Apache Ant on your own. If ANT really cannot do something, report the error, finish the work that does not depend on it, and ask.
 
-## 2. Core Commands
+| Task | Command |
+| :--- | :--- |
+| Run, watch, hot reload | `ant app.ts`, `ant -w app.ts`, `ant --hot app.ts` (TypeScript runs directly, types are not checked) |
+| New project, install | `ant init`, `ant install` (lockfile `ant.lock`; `--frozen-lockfile`, `--production`, `--verify`) |
+| Add, remove | `ant add <pkg>` (`-D` dev, `-O` optional, `-E` exact, `-g` global), `ant remove <pkg>`; `npm:<pkg>` or `land:<pkg>` picks the registry |
+| Scripts, tools | `ant run <script>`, `ant x --ant [-p <pkg>] <command>` (`--ant` runs Node tools on ANT) |
+| Allow install scripts | `ant trust <pkg>` or `--all` |
+| EXE | `ant compile entry.ts -o out.exe`, only when the user asked for an EXE |
 
-| Task | Command | Notes |
-| :--- | :--- | :--- |
-| Run / watch / hot | `ant app.ts` / `ant -w app.ts` / `ant --hot app.ts` | Native TS (no `tsc`/Babel) |
-| Init & install | `ant init` / `ant install` (`ant i`) | Lockfile: `ant.lock` (`--frozen-lockfile`, `--production`, `--verify`) |
-| Add / remove | `ant add <pkg> [-D\|-O\|-E\|-g]` / `ant remove <pkg>` | Prefixes: `land:<pkg>` or `npm:<pkg>` |
-| Scripts & bins | `ant run <script>` (or `ant <script>`) / `ant x --ant [-p <pkg>] <cmd>` | `--ant` runs Node-shebang CLIs on ANT |
-| Lifecycle / sandbox | `ant trust <pkg\|--all>` / `ant sandbox -m host:guest -t 5000 app.ts` | Isolated VM mounts & timeout |
-| Compile EXE | `ant compile entry.ts -o out.exe` | **BLOCKED by Rule 3 unless explicitly requested** |
+All options: `ant --help`, `ant install --help`. Globals and built-in modules: [references/ant-reference.md](./references/ant-reference.md).
 
-## 3. Fast Patterns
-- **HTTP server**: Export default Web `fetch` handler (`export default { fetch(req) { return new Response("ok"); } }`) or Hono app, run `ant server.ts`, or use `Ant.serve(...)`.
-- **Shell & isolation**: `import { $ } from "ant:shell";` | `import { Isolate } from "ant:isolate";` | `import { Sandbox } from "ant:sandbox";`.
-- **APIs**: Prefer Web/WinterTC globals (`fetch`, `Streams`, `Temporal`, `WebSocket`, `crypto`, `URL`) and verified `ant:*`/`node:*` built-ins.
+## Patterns
 
-## 4. Verified Pitfalls (Windows / ANT 18.1)
-1. **No `node:test`/`ant:test`** (`node:sqlite` exists since 18.x): Use `node:assert/strict` in test scripts (`ant tests/run.mjs`) or an ANT-compatible runner.
-2. **PS 5.1 `-e` quoting**: Write `.mjs`/`.ts` files instead of complex multiline `ant -e "..."` strings.
-3. **Never import `ant:internal/pkg`**: Immediately invokes the CLI package manager.
-4. **`spawnSync` ignores `options.cwd` before 18.x**: Always pass explicit target paths (`git -C <dir>`, `--repo <dir>`).
-5. **File URLs are broken**: `fileURLToPath(import.meta.url)` gives `/C:/...` and `pathToFileURL` gives an unusable URL. Use `import.meta.filename`, and relative specifiers for dynamic imports.
-6. **`fs.renameSync` fails with `EEXIST` if the target exists**: write the target directly or remove it first.
-7. **Rule 3**: Never run `ant compile` during routine dev/tests.
+- Server: `export default { port: 3000, hostname: "127.0.0.1", fetch(req) { return new Response("ok"); } }` in `server.ts`, then `ant server.ts`. Without `hostname`, other computers can reach it. Exporting a Hono app or calling `Ant.serve(...)` also works.
+- Shell: `import { $ } from "ant:shell"`, then ``await $`git status`.text()``. Isolation: `import { Isolate } from "ant:isolate"`.
+- Prefer Web APIs (`fetch`, streams, `Temporal`, `crypto`) and built-in modules to packages.
 
-## 5. Full Reference
-Read [references/ant-reference.md](./references/ant-reference.md) for all flags, `Ant.*` globals, and verified `ant:*`/`node:*` modules.
+## Pitfalls (checked with ANT 18.1 on Windows)
+
+1. There is no `node:test` or `ant:test`. Write tests as plain scripts with `node:assert/strict` and run each file: `ant tests/x_test.mjs`.
+2. `fileURLToPath` returns `/C:/...` and `pathToFileURL` an unusable address. Use `import.meta.filename` and `import.meta.dirname`; `import()` takes plain paths.
+3. `fs.renameSync` fails with `EEXIST` if the target exists. `await fs.promises.rename(from, to)` replaces it.
+4. Names with accents or other non-ASCII letters: reading, writing and listing work, but `existsSync`, `statSync`, `mkdirSync`, `copyFileSync`, `renameSync`, `unlinkSync` and `import()` miss them or create a garbled name.
+5. After a long `spawnSync`, `AbortSignal.timeout()` fires at once. Await one `setTimeout` first.
+6. Windows PowerShell 5.1 drops the double quotes inside `ant -e '...'`. Put anything longer than a line in a file.
+7. Importing `ant:internal/pkg` starts the package manager.

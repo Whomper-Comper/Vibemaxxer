@@ -1,93 +1,126 @@
-# Using Vibemaxxer — AI Agent Operational Guide
+# Using Vibemaxxer
 
-This guide is for AI agents **using** Vibemaxxer's installed CLIs, scripts, skills, and playbooks on any local repository.
+For coding agents: the installed commands and how to use them in any project. To change Vibemaxxer itself, read [TOOLKIT-GUIDE.md](./TOOLKIT-GUIDE.md).
 
-> Looking to **modify or extend** Vibemaxxer itself? Read [docs/TOOLKIT-GUIDE.md](./TOOLKIT-GUIDE.md) instead.
+- **Read the plain text.** It is the default and written for you. `--json` is for scripts that parse the result and costs 2 to 8 times as many tokens: `radiant map` 1,941 as text, 6,268 as JSON; `dyson list` 530 and 4,148; `magnetar ports list` 1,042 and 2,155; `radiant watch --only-alerts` 346 and 1,207.
+- **Preview first.** Commands with `--dry-run` change or delete something. So do `chompzilla run`, `dyson set-profile`, `radiant trail --write` and `tesla init`. Everything else only reads.
+- `[dir]` is the current folder unless you name another. Less common options: `<command> --help`.
 
----
+## tesla: test a project, check for secrets, shorten logs
 
-## 1. Task → Tool Quick Router
-
-Prefer installed binaries on `PATH` (`%USERPROFILE%\.vibemaxxer\bin\`). Always pass `--json` when parsing structured output to minimize token usage.
-
-| Goal | Command | Mutates Disk/Git? |
-| :--- | :--- | :---: |
-| Check the whole setup: tools, agents, project library, repos | `vibemaxxer status` | No |
-| Send the user a Discord message (only when asked) | `vibemaxxer ping "<message>"` | Sends |
-| Install or update rules, skills, hooks & playbooks for every agent | `vibemaxxer sync` (`--dry-run` first) | Yes |
-| Cold-start repo map (tree, stacks, docs, symbols, git) | `radiant map . --budget 120` | No |
-| Inspect staged, unstaged, untracked & unpushed Git state | `radiant diff . --json` | No |
-| Check all local repos for dirty trees, unpushed commits, stashes, worktrees | `radiant watch --only-alerts --json` | No |
-| Gather Rule 8 handoff trail (Git, new `TODO`s, active ports, Tier A/B triage) | `radiant trail .` (`--write HANDOFF.md`) | Only `--write` |
-| Run scoped tests + lint + static hygiene on changed targets | `tesla run . --changed --json` | No |
-| Run full pre-push / bug-hunt verification suite | `tesla run . --mode full --strict --json` | No |
-| Run fast static hygiene only (secrets, PII paths, `AGENTS.md` cap, links) | `tesla hygiene . --json` | No |
-| Compact noisy compiler/test/runtime logs into an error block | `tesla roll <file> --budget 60 --json` | No |
-| Summarize error/warn counts & top repeated log lines | `tesla log-stats <file> --json` | No |
-| Diff `.env` vs `.env.example` keys (zero secret values printed) | `pharos env . --json` | No |
-| Verify each agent's installed files against `Agent-Instructions/` | `pharos sync-status --json` | No |
-| Check toolchains, Git noreply email, MCP server paths & `.venv`s | `pharos doctor . --json` | No |
-| See what each agent loads into every conversation, and its cost | `pharos tokens .` | No |
-| Audit surgical builds, logs, dev caches & `~/.gemini` bloat | `magnetar audit --scope all --json` | No |
-| Execute approved surgical cleanup (preserves `target/release/*.exe`) | `magnetar clean --tier1 --dry-run --json` | Yes *(gated)* |
-| Find which program holds a file or folder open | `magnetar locks <path> --json` | No |
-| List active Win32 TCP listeners matched to `library.json` | `magnetar ports list --json` | No |
-| Check whether port(s) are free before launching a dev server | `magnetar ports check 3000 5173 --json` | No |
-| Safely kill a stuck process tree by port or PID (system PIDs blocked) | `magnetar ports kill --port 3000 --dry-run --json` | Yes *(gated)* |
-| Sync & validate `library.json` in the projects folder | `project-sync sync` + `project-sync validate` | Yes |
-| Move the whole projects folder, leaving a link at the old path | `project-sync relocate --to <dir> --dry-run` | Yes |
-| Read-only duplicate, empty folder/file & `.bak` scan | `czkawka-lite-cli scan dup --dir <dir> --json` | No |
-| Pre-push audit / authorized GitHub commit+push / post-push clean | `finish-push audit --json` / `finish-push push ...` | Yes *(Rule 2)* |
-
-**Fallback if a CLI is not yet built/installed on `PATH`**:
-```powershell
-cargo run --quiet --manifest-path "$env:USERPROFILE\Downloads\Vibecode-QOL\utils\<tool>\Cargo.toml" -- <subcommand> ...
+```text
+tesla run [dir]                  Rust, ANT, Node/pnpm, Python, Agent-Instructions and .tesla.toml checks
+    --changed                    only what changed in Git, and the crates that depend on it: the everyday check
+    --mode quick|standard|full   syntax and types | tests and linters (default) | also formatting, no-default-features
+    --strict                     warnings fail too; before a push: --mode full --strict
+    --only <a,b>                 stacks: rust, ant, node, python, agent_instructions, custom
+    --skip <a,b>                 kinds: fmt, clippy, lint, test, typecheck, hygiene
+    --filter <text>              only targets whose path contains the text
+    --fail-fast  --no-hygiene  --timeout <seconds>  --verbose  --max-lines <25>
+tesla hygiene [dir] [--strict]   secrets, personal paths, broken links, library.json
+tesla detect [dir]               lists what `run` would check
+tesla init [dir] [--force]       writes a starter .tesla.toml
+tesla roll [file|-] [--budget 80] [--context 2] [--keep-external]    shortens a log to its errors
+tesla log-stats [file|-]         counts errors and warnings, lists the most repeated lines
 ```
-*(Replace `<tool>` with `tesla`, `radiant`, `pharos`, or `magnetar`. Never run `cargo build --release` unless authorized under Rule 3.)*
 
----
+- Exit codes: 0 passed, 1 failed, 2 wrong usage. An unknown stack, or an `--only` or `--filter` that matches nothing, is wrong usage; the message names the stacks that were found.
+- `NO CHECKS` (exit 0) means that nothing ran, for example `--changed` on a clean tree. Do not report it as a pass.
+- Only failed checks show output, without library frames and with repeats folded to `[×N]`.
+- Tesla refuses to build EXEs and ends programs that hang. `tesla:ignore` in a line exempts it from hygiene.
 
-## 2. Detailed CLI Reference
+## radiant: understand repositories
 
-### A. **Tesla** (`tesla`) — Testing, Hygiene & Log Compaction
-- `tesla run [dir]` — Auto-detects Rust, ANT JS/TS, Node/pnpm, Python, `Agent-Instructions`, and optional `.tesla.toml` (or legacy `.vibetest.toml`) checks.
-  - Key flags: `--changed`, `--mode quick|standard|full`, `--strict`, `--only rust,ant`, `--skip fmt,clippy`, `--filter <substr>`, `--timeout <sec>`, `--fail-fast`, `--no-hygiene`, `--json`, `--pretty`, `--verbose`, `--max-lines <N>`.
-  - `--changed` covers changed crates and the crates that depend on them. Light checks run beside one cargo command at a time.
-  - Token contract: Passing checks omit `output_tail`; failing checks auto-strip ANSI, fold external stack frames (`node_modules`, `.cargo/registry`, `site-packages`, `/rustc/`), and collapse repeats into `[×N]`.
-  - Safety: Mechanically blocks Rule 3 EXE builders (`ant compile`, `cargo build --release`, `pyinstaller`, `nuitka`, `electron-builder`, `tauri build`, `iscc`, `makensis`) and terminates hung process trees via Windows Job Objects.
-- `tesla hygiene [dir] [--strict] [--json]` — Checks tracked secrets, hardcoded `C:\Users\<real_user>\` paths, `rules/AGENTS.md` byte cap (`19,000` B warn / `24,000` B error), broken Markdown links, and `library.json` integrity. Inline suppress marker: `// tesla:ignore` (legacy `// vibetest:ignore` also honored).
-- `tesla detect [dir] [--mode ...] [--json]` — Lists discovered targets without running checks.
-- `tesla init [dir] [--force]` — Writes a starter `.tesla.toml`.
-- `tesla roll [file|-] [--budget 80] [--context 2] [--keep-external] [--json]` — Strips ANSI/`\r`, folds external stack frames, deduplicates timestamps/hex pointers into `[×N]`, extracts error blocks, and enforces `--budget`.
-- `tesla log-stats [file|-] [--json]` — Emits line/error/warning counts and top 10 repeated normalized signatures.
-- **Exit codes**: `0` pass, `1` check/hygiene failure, `2` CLI/config error.
+```text
+radiant map [dir] [--budget 120] [--depth 4] [--no-symbols] [--no-git]    files, stacks, docs, symbols, Git
+radiant diff [dir]               staged, unstaged, untracked and unpushed changes
+radiant watch --only-alerts      unfinished work in every local repository: changes, unpushed commits, stashes,
+                                 worktrees, detached HEAD, a Git address that is not GitHub noreply
+    --root <dir>…  --library <file>  --no-default-roots  --with-sizes  --fail-on-alerts
+radiant trail [dir] [--write <file>] [--force] [--no-ports]    facts for a handoff: Git, new TODOs, ports,
+                                 untracked files sorted into safe to delete and ask first
+```
 
-### B. **Radiant** (`radiant`) — Repo Context, Git Watch & Handoffs
-- `radiant map [dir] [--budget 120] [--depth 4] [--no-symbols] [--no-git] [--json|--md]` — `.gitignore`-aware tree, detected stacks, root-prioritized key docs & entrypoints (capped inline at 8 + `(+N more)`), public symbols (Rust/JS/TS/Python, capped at `<= 140` chars/line), and Git summary.
-- `radiant diff [dir] [--json|--md]` — Staged, unstaged, untracked, unpushed commits, and `diff --stat`.
-- `radiant watch [--root <dir>...] [--library <json>] [--no-default-roots] [--only-alerts] [--with-sizes] [--fail-on-alerts] [--json]` — Parallel scan across `Vibecode-QOL`, the projects folder, and `library.json`; flags unpushed commits, dirty trees, stashes, secondary worktrees, detached HEAD, and non-noreply Git emails (never leaks raw emails).
-- `radiant trail [dir] [--write <file>] [--force] [--no-ports] [--json|--md]` — Rule 8 handoff generator combining Git state, newly added `TODO`/`FIXME`/`HACK`/`todo!`/`unimplemented!` markers with file/line numbers, active project ports (via `magnetar` in-process), and Tier A (safe temp) vs. Tier B (`Delete-Request`) untracked triage.
+## pharos: check the setup (read-only)
 
-### C. **Pharos** (`pharos`) — Read-Only Environment & Token Diagnostics
-- `pharos env [dir] [--json]` — Diffs `.env` against `.env.example`/`.env.template`/`.env.sample` (missing, extra, empty, duplicate keys, `.gitignore` status). **Never stores or prints secret values.** Exit `1` if issues found.
-- `pharos sync-status [--agent antigravity|claude|all] [--source <dir>] [--home <dir>] [--json]` — Checks every file installed by `sync.mjs`: shared files in `~/.vibemaxxer`, then each agent (default: those found). Exit `1` on drift or cap breach.
-- `pharos doctor [dir] [--agent …] [--scan-library] [--json]` — Probes `ant`, `rustc`, `cargo`, `git`, `python`, `firefox`, `gh`, `tesla`; checks Git noreply email privacy, MCP server paths in `~/.gemini/config/mcp_config.json` and `~/.claude.json` (never reads `env` values), and `.venv` health (`--scan-library` scans all `library.json` entries).
-- `pharos tokens [workspace] [--agent …] [--gemini-root <dir>] [--top 10] [--json]` — What each agent loads into every conversation: rules, workspace instructions (with `@` imports for Claude Code), skill and command descriptions, and Antigravity's lazy MCP tool names, cached schemas and brain disk use. JSON is keyed by agent.
+```text
+pharos env [dir]                 .env against .env.example, without values; exit 1 on findings
+pharos doctor [dir] [--scan-library]    toolchains, Git address, MCP paths, .venv health
+pharos sync-status               installed agent files against the repository; exit 1 if they differ
+pharos tokens [dir] [--top 10]   what each agent loads into every conversation
+    --agent antigravity|claude|all    for all but `env`; default: every agent found
+```
 
-### D. **Magnetar** (`magnetar`) — Windows Disk Cleanup & Win32 Port/Process Ops
-- `magnetar audit [--scope repo|gemini|caches|all] [--repo <dir>] [--library <dir>] [--gemini-root <dir>] [--active-conv <id>] [--json]` — Parallel, NTFS-junction-safe read-only audit of Tier 1 (surgical Rust `target/debug` + release intermediates, framework caches, untracked logs, pip/uv/npm/CrashDumps) and Tier 2 (`~/.gemini` old chat media/scratch/backups, Cargo cache, GPU shader caches).
-- `magnetar clean [--scope ...] [--tier1] [--builds] [--logs] [--caches] [--gemini-media] [--gemini-scratch] [--gemini-backups] [--cargo-cache] [--shader-cache] [--dry-run|-n] [--json]` — Refuses to delete unless explicit category flags are passed; always verifies every `target/release/*.exe` and `*.dll` survives with size `> 0`; hard-protects `.git/`, `.env`, `access-policy.toml`, active conversation, `.md`, `.jsonl`, `conversations/`, `config/`, `AGENTS.md`, `mcp/`, and `bin/`.
-- `magnetar locks <path> [--json]` — Programs holding a file or folder open, including anything inside it. Exit `0` = none, `1` = held. Closes nothing.
-- `magnetar ports list [--port N] [--project <substr>] [--library <json>] [--json]` — Native Win32 TCP v4/v6 listener table matched to `library.json` projects (~10ms, zero PowerShell overhead).
-- `magnetar ports check <port...> [--library <json>] [--json]` — Exit `0` if all ports are free, `1` if any port is busy.
-- `magnetar ports kill (--port N | --pid P) [--no-tree] [--dry-run|-n] [--json]` — Terminates descendant tree leaves-first; hard-blocks system PIDs (`0`, `4`, `svchost.exe`, `explorer.exe`, `lsass.exe`, etc.) and its own PID.
+## magnetar: wait, programs, ports, disk space
 
-### E. **Companion Tools & Workflows**
-- **`finish-push`** (shim for `ant "%USERPROFILE%\.vibemaxxer\scripts\finish-push.mjs"`):
-  - `finish-push audit --json` (read-only status + hygiene + build/log/worktree cleanup sizes)
-  - `finish-push push --title "<title>" --bullet "<change>" [--test] [--pr] [--clean-builds] [--dry-run] --json` *(Rule 2 gated)*
-  - `finish-push clean --builds|--logs|--worktrees|--all [--dry-run] --json` *(ask user first with sizes/paths)*
-- **`vibemaxxer`**: `status [--json]` (exit `1` if something needs fixing), `sync [--agent antigravity|claude|all] [--dry-run]`, `ping ["message"]`
-- **`project-sync`** (older name `antigravity-sync` still works): `sync [--prune|--dry-run]`, `validate`, `relocate --to <dir> [--dry-run]`, `list [--group <g>] [--json|--pretty]`, `set-profile ...`
-- **`czkawka-lite-cli`**: Strictly read-only `scan dup|empty-folders|empty-files|temp --dir <path> [--json|--pretty]`
-- **Synced Action Playbooks** (`%USERPROFILE%\.vibemaxxer\actions\`): `clean-computer-and-agents.md`, `duplicate-and-tidiness-audit.md`, `organize-project.md`, `unify-project-library.md` — always run plan-first (`/plan`).
+```text
+magnetar wait port <port>                          something listens on it
+magnetar wait url <address> [--text <text>]        it answers with a status below 400 (and contains the text)
+magnetar wait log <file> <text> [--fail <text>]    the text appears; the --fail text ends it early as failed
+magnetar wait file <path>                          the file or folder exists
+magnetar wait exit <pid or program name>           the program has ended
+    --timeout <110>  --gone                        --gone: until the port is free or the file is gone
+magnetar ps [project]                              programs running from project folders
+magnetar ps <project> --stop [--dry-run]           stops them, never agents, editors, terminals or Windows
+magnetar ports list [--port <n>] [--project <text>] [--all]    --all also lists the ports of Windows itself
+magnetar ports check <port>…                       exit 0 if all are free, 1 if not
+magnetar ports kill --port <n> | --pid <n> [--no-tree] [--dry-run]    refuses system programs
+magnetar locks <path>                              who holds a file or folder open; exit 1 if anyone does
+magnetar audit [--scope repo|gemini|caches|all] [--repo <dir>] [--active-conv <id>]
+magnetar clean [same options] <categories> [--dry-run]
+    --tier1 (= --builds --logs --caches)  --gemini-media  --gemini-scratch  --gemini-backups
+    --cargo-cache  --shader-cache
+```
+
+- Use `wait` instead of `sleep` loops. It prints one line. Exit codes: 0 ready, 1 failed, 2 wrong usage, 3 timed out.
+- `clean` deletes nothing without a category. It always keeps release EXEs and DLLs, `.git/`, `.env`, `access-policy.toml`, chats, plans and agent settings.
+
+## chompzilla: servers and databases
+
+```text
+chompzilla status                                  load, memory, disk, services that run or failed
+chompzilla logs <service> [--lines 60] [--grep <text>] [--since "1 hour ago"]
+chompzilla run "<command>"                         runs it on the server; `-` reads a script from standard input
+chompzilla db <file> ["<SELECT …>"] [--limit 30]   read-only SQLite; without SQL: tables, columns, row counts
+chompzilla db server:/path/on/server.db ["<SELECT …>"]
+    --project <folder>  --timeout <100>  --full    --full: no shortening
+```
+
+The server is described in the `.env` of the project (`--project`, default: current folder) as `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PORT` and `DEPLOY_SSH_KEY_PATH`, or `SSH_HOST`, `SSH_USER`, `SSH_PORT` and `SSH_KEY_PATH`; otherwise in the `.env` of the Vibemaxxer repository. The output never shows the address, user or key, and masks passwords and tokens.
+
+## dyson: the projects folder
+
+```text
+dyson setup [folder] [--dry-run]    writes AGENTS.md, CLAUDE.md and t3.json where they are missing
+dyson sync [--dry-run] [--prune] [--refresh-profiles]    updates library.json; --prune drops deleted projects
+dyson validate                      exit 0 if library.json is sound
+dyson list [--group <id>]
+dyson set-profile --id <group/project> --name <name> --cmd <command> [--args <arg>]… [--cwd <subfolder>]
+                  [--url <address>] [--mode console|gui-window|open-folder] [--make-default]
+dyson relocate --to <dir> [--dry-run]    moves the projects folder, leaving a link at the old path
+```
+
+## finish-push, vibemaxxer, czkawka-lite-cli
+
+```text
+finish-push audit                   Git state, hygiene, and what could be cleaned up
+finish-push push --title "<title>" --bullet "<change>"… [--test] [--pr] [--clean-builds] [--dry-run]
+finish-push ci [--commit <sha>] [--timeout <seconds>]    waits for GitHub Actions: 0 passed, 1 failed,
+                                    3 still running or nothing started
+finish-push clean --builds|--logs|--worktrees|--all [--dry-run]
+vibemaxxer status                   the whole setup at a glance; exit 1 if something needs fixing
+vibemaxxer sync [--agent antigravity|claude|all] [--dry-run]    installs rules, skills, hooks, playbooks
+vibemaxxer ping "<message>"         Discord message to the user, only when they ask for one
+czkawka-lite-cli scan dup|empty-folders|empty-files|temp --dir <folder>… [--exclude <text>]… [--out <file>]
+```
+
+Push and clean only when the user asked; before `clean`, tell them sizes and paths. What the safety guard lets through: [hooks.md](../website/content/agent/hooks.md). Playbooks for bigger jobs: `%USERPROFILE%\.vibemaxxer\actions\` ([list](../actions/README.md)).
+
+## If a command is not installed
+
+```powershell
+cargo run --quiet --manifest-path "$env:USERPROFILE\Downloads\Vibecode-QOL\utils\<tool>\Cargo.toml" -- <arguments>
+ant "$env:USERPROFILE\.vibemaxxer\scripts\<finish-push|chompzilla|vibemaxxer>.mjs" <arguments>
+```
+
+Dyson is in `utils\project-library` and needs `--bin dyson` before the `--`. Do not use `cargo build --release` unless the user asked for an EXE.

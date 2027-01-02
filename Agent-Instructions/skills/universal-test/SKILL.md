@@ -1,33 +1,36 @@
 ---
 name: universal-test
 description: >-
-  Multi-stack test runner, static hygiene & log compaction via Tesla (Rust,
-  ANT JS/TS, Node/pnpm, Python, Agent-Instructions). Use for repo verification.
+  Test a repo with Tesla (Rust, ANT, Node, Python): tests, linters, secrets, links. Also
+  shortens long logs.
 ---
 
-# Universal Testing, Hygiene & Log Compaction (`tesla`)
-
-Use **`tesla`** (on PATH; fallback: `cargo run --quiet --manifest-path "$env:USERPROFILE\Downloads\Vibecode-QOL\utils\tesla\Cargo.toml" --`) to verify Rust, ANT JS/TS, Node/pnpm, Python, and `Agent-Instructions` repos without compiling release EXEs (Rule 3). Pair with **`pharos`** (`doctor`, `sync-status`, `tokens`) and **`radiant`** (`watch`, `diff`) as needed.
-
-## 1. Core Commands
+# Testing with Tesla
 
 ```powershell
-tesla run . --changed --json               # Default day-to-day check (touched targets only, minimal tokens)
-tesla hygiene . --json                     # Static hygiene only (secrets, PII paths, AGENTS.md cap, links, library.json)
-tesla run . --filter utils/ --json         # Scoped check on one subfolder or stack (--only rust,ant)
-tesla run . --mode full --strict --json    # Full pre-push / bug-hunt gate (tests + clippy + fmt + no-default-features + hygiene)
-tesla detect . --json                      # Read-only stack discovery
-tesla roll build.log --budget 60 --json    # Compact noisy compiler/test/runtime logs (or pipe stdin)
-tesla log-stats build.log --json           # Error/warning counts & top repeated signatures
+tesla run . --changed                # everyday check: only what changed
+tesla run . --filter utils/          # one folder, or one stack: --only rust,ant
+tesla run . --mode quick             # syntax, types and hygiene
+tesla run . --mode full --strict     # before a push or when finishing something big: adds formatting, warnings fail
+tesla hygiene .                      # only secrets, personal paths, rules size, links, library.json
+tesla detect .                       # lists what `run` would check
+tesla roll build.log --budget 60     # cuts a long log down to its errors (also reads a pipe)
+tesla log-stats build.log            # counts errors and warnings, lists the most repeated lines
 ```
 
-## 2. Token-Efficiency Rules
-- Skip `tesla` on pure questions, planning turns, or tiny non-code copy edits.
-- Prefer `--changed --json` or `--filter <path> --json` for routine edits; use `--mode quick` for fast syntax/hygiene loops and `--mode full --strict` before major finishes or pushes.
-- Passing checks omit `output_tail`; failing checks automatically strip ANSI, fold external stack frames, and deduplicate repeats into `[×N]` (`--verbose` only when raw logs are needed).
+- **`NO CHECKS`** means nothing ran, for example `--changed` on a clean tree. Never report it as passed.
+- **Exit codes**: 0 passed or nothing to run, 1 failed, 2 wrong usage. An unknown stack, or an `--only` or `--filter` that matches nothing, is wrong usage; the message names the stacks that were found.
+- `--only ant` covers everything ANT runs, including Agent-Instructions and custom checks.
+- Failed checks already show a shortened log. Use `--verbose` only when you need the raw one.
+- Skip Tesla for questions, planning and small text edits.
+- Tesla refuses to build EXEs.
+- Not installed? `cargo run --quiet --manifest-path "$env:USERPROFILE\Downloads\Vibecode-QOL\utils\tesla\Cargo.toml" -- run .`
 
-## 3. Writing High-Signal Tests
-1. Test real behavior & edge cases (error paths, Windows quoting/paths, serialization round-trips, CLI flags) — not trivial getters.
-2. Isolate FS & processes (`tempfile`/`os.tmpdir()`, Windows Job Objects / cleanup) so tests never mutate host files or leak child processes.
-3. Never embed real secrets or usernames — use synthetic placeholders (`YOUR_USER`, `testuser`, `192.0.2.x`) or inline `// tesla:ignore` (legacy `// vibetest:ignore` also honored).
-4. Run `tesla init .` only when a repo needs custom checks or `ignore_paths` in `.tesla.toml` (Rule 3 EXE builders remain mechanically blocked).
+**Waiting for a server or a log**: use `magnetar wait port 3000`, `magnetar wait url http://localhost:3000` or `magnetar wait log dev.log "ready" --fail "error:"`, not a loop with `sleep`. Exit 0: ready, 1: failed, 3: timed out (`--timeout`, default 110 seconds).
+
+## Tests worth writing
+
+1. Real behaviour and edge cases: error paths, Windows paths and quoting, data that survives saving and loading, command line flags. Not trivial getters.
+2. Temporary folders (`tempfile`, `os.tmpdir()`), and child processes that always end (Job Objects, cleanup), so that no test changes the computer or leaves programs running.
+3. No real secrets or user names: `YOUR_USER`, `testuser`, `192.0.2.x`, or `// tesla:ignore` on the line.
+4. `tesla init .` only if a repo needs its own checks or `ignore_paths` in `.tesla.toml`.

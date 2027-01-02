@@ -13,7 +13,8 @@ const DIRECT_EXE_BUILDERS: &[&str] = &[
     "light",
 ];
 
-fn normalize_cmd_name(raw: &str) -> String {
+/// The command without its folder and extension, in lower case.
+pub(crate) fn normalize_cmd_name(raw: &str) -> String {
     let trimmed = raw.trim().trim_matches('"').trim_matches('\'');
     let base = Path::new(trimmed)
         .file_name()

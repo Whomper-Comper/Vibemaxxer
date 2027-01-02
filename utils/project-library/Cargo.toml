@@ -2,7 +2,7 @@
 name = "project-library"
 version = "0.1.0"
 edition = "2024"
-description = "Pure-Rust native project launcher GUI and library sync CLI for a shared projects folder"
+description = "Project Library window and the dyson command for a shared projects folder"
 
 [lib]
 name = "project_library"
@@ -13,8 +13,8 @@ name = "project-library"
 path = "src/bin/project-library.rs"
 
 [[bin]]
-name = "project-sync"
-path = "src/bin/project-sync.rs"
+name = "dyson"
+path = "src/bin/dyson.rs"
 
 [features]
 default = ["bot-panel"]

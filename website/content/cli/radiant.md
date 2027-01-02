@@ -1,15 +1,21 @@
 ---
 title: Radiant
-subtitle: Repo intelligence, Git diff summary, parallel multi-repo sentinel & Rule 8 handoff trail.
-category: CLIs
+subtitle: Understand a repository quickly, and find unfinished work in all of them.
+category: Commands
 icon: radar
 ---
 
-Crate: `utils/radiant/` (Rust 2024 + `rayon`). Embeds `magnetar` directly as a path crate for zero-subprocess Win32 listening-port detection.
+- ⚡ `radiant map .` shows files, languages, docs, public functions and the Git state, in at most 120 lines (`--budget`)
+- ⚡ `radiant diff .` sums up staged, unstaged, untracked and unpushed changes
+- ⚡ `radiant watch --only-alerts` looks through all your repositories and lists those with changes, unpushed commits, stashes, extra worktrees, or a Git address that is not private
+- ⚡ `radiant trail .` collects the facts for a handoff: Git state, new TODO notes, open ports, and untracked files sorted into "safe to delete" and "ask first"
 
-## Subcommands
+Useful options:
 
-- ⚡ `radiant map [dir] [--budget 120] [--depth 4] [--no-symbols] [--no-git] [--json|--md]` — `.gitignore`-aware tree, detected stacks, root-prioritized key docs/entrypoints, public symbols (Rust/JS/TS/Python, capped at `<= 140` chars/line), and Git summary.
-- ⚡ `radiant diff [dir] [--json|--md]` — staged, unstaged, untracked, unpushed commits, and `diff --stat`.
-- ⚡ `radiant watch [--root <dir>...] [--only-alerts] [--with-sizes] [--fail-on-alerts] [--json]` — parallel scan across `Vibecode-QOL`, the projects folder, and `library.json`; flags unpushed commits, dirty trees, stashes, secondary worktrees, detached HEAD, and non-noreply Git emails (never leaks raw emails).
-- ⚡ `radiant trail [dir] [--write <file>] [--force] [--no-ports] [--json|--md]` — Rule 8 handoff generator combining Git state, newly added `TODO`/`FIXME`/`HACK`/`todo!`/`unimplemented!` markers, live project ports, and Tier A (safe temp) vs. Tier B (`Delete-Request`) untracked triage.
+| Command | Options |
+| --- | --- |
+| `map` | `--depth 4`, `--no-symbols`, `--no-git` |
+| `watch` | `--root <folder>`, `--with-sizes`, `--fail-on-alerts` |
+| `trail` | `--write HANDOFF.md`, `--force`, `--no-ports` |
+
+Radiant changes nothing, except that `trail --write` creates the file you name. E-mail addresses are never printed.

@@ -579,8 +579,8 @@ Start-Sleep -Seconds 30
 }
 
 #[test]
-fn project_sync_cli_end_to_end() {
-    let exe = env!("CARGO_BIN_EXE_project-sync");
+fn dyson_cli_end_to_end() {
+    let exe = env!("CARGO_BIN_EXE_dyson");
     let dir = TempDir::new().unwrap();
     let root = dir.path();
 

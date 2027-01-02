@@ -1,38 +1,40 @@
 ---
 name: project-library
 description: >-
-  Sync %USERPROFILE%\Downloads\Projects and library.json on project create,
-  move, rename, delete, or port/command changes, or unify scattered projects.
+  Keep library.json current with dyson: project created, moved, renamed, deleted, new port
+  or command. Also gathers scattered projects.
 ---
 
-# Project Library Sync
+# Project Library
 
-Every coding agent on this computer shares one projects folder. All local projects (excluding `Vibecode-QOL`) live in `%USERPROFILE%\Downloads\Projects\<group>\<project>\` backed by `%USERPROFILE%\Downloads\Projects\library.json` and the native launcher (`project-library`). Tools find the folder through `VIBEMAXXER_PROJECTS_DIR`, then `ANTIGRAVITY_ROOT`, then `Downloads\Projects`, then the old `Downloads\Antigravity`.
+Every coding agent here shares one projects folder: `%USERPROFILE%\Downloads\Projects\<group>\<project>\`. Its `library.json` lists the projects for the Project Library app. The tools look for the folder in `VIBEMAXXER_PROJECTS_DIR`, then `ANTIGRAVITY_ROOT`, then `Downloads\Projects`, then the old `Downloads\Antigravity`.
 
-## Thematic Groups
-Default groups: `ai` (AI/agents), `discord` (bots/bridges), `web-apps` (local web dashboards), `tools` (utilities/scanners), `games` (mods/servers), `archive` (inactive/experiments). Any extra top-level folder is auto-registered by `project-sync sync`.
+Groups: `ai` (agents), `discord` (bots, bridges), `web-apps` (local web apps), `tools` (utilities, scanners), `games` (mods, servers), `archive` (inactive, experiments). `dyson sync` adds any other top-level folder as a group.
 
-## Sync CLI (`project-sync`)
-Invoke `project-sync` on PATH (fallback: `%USERPROFILE%\.vibemaxxer\bin\project-sync.exe` or `cargo run --quiet --manifest-path "%USERPROFILE%\Downloads\Vibecode-QOL\utils\project-library\Cargo.toml" --bin project-sync --`):
+## Commands
 
 ```powershell
-project-sync sync                     # Non-destructive scan; preserves custom profiles
-project-sync sync --prune             # Remove intentionally deleted folders
-project-sync sync --dry-run           # Preview without writing library.json
-project-sync validate                     # Verify schema, IDs, relative paths & profiles
-project-sync list --json              # Compact JSON (--group <id>, --pretty optional)
-project-sync relocate --to "D:\Projects" --dry-run  # Move the whole folder, leaving a link at the old path
-project-sync set-profile --id "web-apps/my-app" --name "Dev" --cmd "ant" --args "dev" --url "http://localhost:3000" --mode console --make-default
+dyson setup                    # new project: adds missing AGENTS.md, CLAUDE.md, t3.json; overwrites nothing
+dyson sync                     # reads the folders into library.json and keeps your launch profiles
+dyson sync --dry-run           # preview
+dyson sync --prune             # also drops projects that were deleted on purpose
+dyson validate                 # run it after every change
+dyson list --group tools
+dyson set-profile --id "web-apps/my-app" --name "Dev" --cmd "ant" --args "dev" --url "http://localhost:3000" --mode console --make-default
+dyson relocate --to "D:\Projects" --dry-run    # moves the whole folder and leaves a link at the old path
 ```
 
-## Guards & Conventions
-- **Companion folders**: Add empty `.libraryignore` inside non-runnable asset/notes subfolders so `sync` skips them.
-- **Relative paths only**: Entries store `relative_path` under `settings.root_dir`; `settings.browser_exe` defaults to Firefox (`C:\Program Files\Mozilla Firefox\firefox.exe`).
-- **Hard exclusions**: Never move `Vibecode-QOL` into `Downloads\Projects`, register `Vibecode-QOL` in `library.json`, or store secrets/tokens in `library.json`.
-- **Atomic writes**: Write temp + rename if editing directly, then run `project-sync validate` (GUI hot-reloads in ~1s).
+Not installed? `cargo run --quiet --manifest-path "$env:USERPROFILE\Downloads\Vibecode-QOL\utils\project-library\Cargo.toml" --bin dyson -- <arguments>`
 
-## Full Initial Unification
-When unifying scattered folders or repairing moved `.venv`/`mcp_config.json`/hardcoded paths:
-1. Default to **plan-first (`/plan`)** — inventory read-only and get approval before moving folders or building EXEs (Rule 3).
-2. Read `%USERPROFILE%\.vibemaxxer\actions\unify-project-library.md` (fallback: `Vibecode-QOL\actions\unify-project-library.md`).
-3. Exclude `Vibecode-QOL` & personal files, redact MCP secrets, rebuild moved `.venv`s, and verify with `project-sync validate` + `pharos doctor --scan-library --json`.
+After `dyson setup`, complete the drafted `AGENTS.md`. Tell the user that T3 Code offers the commands from `t3.json` in the project's action menu under "From t3.json", one click each.
+
+## Rules
+
+- Never move `Vibecode-QOL` into the projects folder or list it in `library.json`, and never store secrets or tokens there.
+- An empty `.libraryignore` in an asset or notes folder makes `sync` skip it.
+- Entries hold a `relative_path` below `settings.root_dir`, never an absolute path. `settings.browser_exe` is Firefox unless changed.
+- Editing `library.json` by hand: write a temporary file, rename it, then run `dyson validate`. The app reloads within a second.
+
+## Gathering scattered projects
+
+Plan first (`/plan`): take stock read-only and get approval before moving folders or building EXEs. Follow `%USERPROFILE%\.vibemaxxer\actions\unify-project-library.md` (otherwise `Vibecode-QOL\actions\`). Leave out `Vibecode-QOL` and personal files, hide secrets from MCP configs, rebuild each moved `.venv`, and check with `dyson validate` and `pharos doctor --scan-library`.

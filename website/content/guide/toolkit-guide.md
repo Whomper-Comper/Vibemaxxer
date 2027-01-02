@@ -1,27 +1,37 @@
 ---
-title: Toolkit Guide
-subtitle: Non-negotiable invariants, ANT/Windows pitfalls, and extension checklists.
+title: Changing Vibemaxxer
+subtitle: The rules for working on the repository itself.
 category: Guide
 icon: wrench
 ---
 
-## Non-Negotiable Engineering Invariants
+The complete guide, with extension steps and known pitfalls, is [docs/TOOLKIT-GUIDE.md](https://github.com/Whomper-Comper/Vibemaxxer/blob/main/docs/TOOLKIT-GUIDE.md) on GitHub. This is the short version.
 
-1. **Zero Personal Info or Secrets in Tracked Files**: Never commit real Windows usernames, emails, Discord IDs, tokens, `.env`, or live `access-policy.toml`. Always use `%USERPROFILE%`, `~`, `os.homedir()`, or synthetic placeholders (`YOUR_USER`, `testuser`, `default`).
-2. **Token Budgets**: Keep `Agent-Instructions/rules/AGENTS.md` well under `19,000` B warn / `24,000` B hard cap (target `< 10,000` B). Keep root `AGENTS.md` `< 4,000` B and each skill header `< 260` B.
-3. **Rule 3 Release EXE Gate**: Never run `cargo build --release` or `ant compile` during routine edits/tests unless explicitly requested or `"work is finished"`.
-4. **Surgical Release `.exe` Preservation**: Clean Rust `target/` surgically (`target/debug` + release intermediates) and always verify surviving `target/release/*.exe` and `*.dll` files have `size > 0`.
-5. **Rule 15 Pure-Black Zero-Glow UI**: `#070708` canvas, `#111114` panels, `#15151a` inputs, `1px` borders (`#1b1b20`/`#232329`), `0px`–`4px` corners, zero glow/shadows.
-6. **Windows Safety Primitives**: Skip NTFS junctions/reparse points (`0x0400`), pass `CREATE_NO_WINDOW` (`0x0800_0000`), and manage child trees via Windows Job Objects.
-7. **Compact JSON Contract**: Agent-facing CLIs emit a single compact JSON object/array on `stdout` for `--json` and never leak secret values.
+## What Must Stay True
 
-## Verified Platform Pitfalls
+1. **No personal data or secrets in Git.** No user names, e-mail addresses, Discord IDs, tokens or `.env` files. Use `%USERPROFILE%`, `~` or placeholders such as `YOUR_USER` and `testuser`.
+2. **Instructions stay small**, because every chat loads them: the rules below 10 KB, the project's `AGENTS.md` below 4 KB, each skill description below 260 bytes.
+3. **No release EXE unless the user asks for one**, and release EXEs survive every cleanup.
+4. **Flat black look** in window apps and web pages: `#070708`, `#111114` and `#15151a`, thin borders, corners of at most 4 pixels, no glow and no shadows.
+5. **Safe on Windows.** Never follow junctions when walking or deleting folders, start programs without a console window, and end whole process trees.
+6. **Short output for agents.** Plain text by default, `--json` for scripts, never a secret.
 
-| Runtime | Verified Pitfall | Required Pattern |
-| --- | --- | --- |
-| **ANT before 18.x (Windows)** | `spawnSync(..., { cwd })` ignores `options.cwd` | Pass explicit path args (`git -C <dir>`, `--repo <dir>`) |
-| **ANT 18.1 (Windows)** | `pathToFileURL` is unusable; `renameSync` fails if the target exists | Relative imports; write or remove the target first |
-| **ANT** | No `node:test`, `ant:test`, or `ant:sqlite` | Use `node:assert/strict` in `tests/*_test.mjs` |
-| **PowerShell 5.1** | Mangles quotes in multiline `ant -e`; no `&&`/`||` | Write `.mjs`/`.ts` scripts; use `;` + `$LASTEXITCODE` |
-| **Git on Windows** | `git status --porcelain` lines start with a space | Split lines without calling `.trim()` on full stdout |
-| **Windows NTFS** | Compatibility junctions cause infinite recursion | Check `FILE_ATTRIBUTE_REPARSE_POINT (0x0400)` before descending |
+## Where New Things Go
+
+| What | Where |
+| --- | --- |
+| Tests, hygiene, logs | Tesla |
+| Repositories, Git, handoffs | Radiant |
+| Checks that change nothing | Pharos |
+| Disk, ports, programs, waiting | Magnetar |
+| Projects folder | Dyson |
+| Servers and databases | Chompzilla |
+| Code that two tools need | `utils/toolkit-core/` |
+
+## Check Your Work
+
+```powershell [powershell]
+tesla run . --changed
+tesla run . --mode full --strict
+pharos sync-status
+```

@@ -15,6 +15,9 @@ try {
   assert.equal(res.brokenLinks.length, 0, `broken links: ${JSON.stringify(res.brokenLinks)}`);
   assert.ok(fs.existsSync(path.join(tmpOut, "index.html")));
   assert.ok(fs.existsSync(path.join(tmpOut, "cli", "tesla", "index.html")));
+  assert.ok(fs.existsSync(path.join(tmpOut, "cli", "dyson", "index.html")));
+  assert.ok(fs.existsSync(path.join(tmpOut, "cli", "chompzilla", "index.html")));
+  assert.ok(fs.existsSync(path.join(tmpOut, "guide", "t3-code", "index.html")));
   assert.ok(fs.existsSync(path.join(tmpOut, "search-index.json")));
   assert.ok(fs.existsSync(path.join(tmpOut, "robots.txt")));
   assert.ok(fs.existsSync(path.join(tmpOut, "sitemap.xml")));

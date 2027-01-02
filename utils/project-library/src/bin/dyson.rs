@@ -5,13 +5,14 @@ use project_library::model::{
 };
 use project_library::relocate::relocate;
 use project_library::scanner::{SyncOptions, sync_library};
+use project_library::setup::{FileStatus, SetupReport, setup};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "project-sync",
-    about = "Keep library.json in step with your projects folder"
+    name = "dyson",
+    about = "Keep library.json in step with your projects folder, and prepare projects for coding agents"
 )]
 struct Cli {
     #[arg(long)]
@@ -59,6 +60,18 @@ enum Commands {
         /// Check everything and show what would change, without moving
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Add the files coding agents need to a project: AGENTS.md, CLAUDE.md and t3.json
+    Setup {
+        /// The project (default: the current folder)
+        #[arg(default_value = ".")]
+        folder: PathBuf,
+        /// Show what would be added, without writing
+        #[arg(long)]
+        dry_run: bool,
+        /// Print the file contents and the T3 Code actions as JSON, for scripts
+        #[arg(long)]
+        json: bool,
     },
     /// List projects in library.json
     List {
@@ -172,6 +185,19 @@ fn main() -> Result<()> {
                 }
             }
         }
+        Commands::Setup {
+            folder,
+            dry_run,
+            json,
+        } => {
+            let library = LibraryManifest::load_or_init(&root_dir)?;
+            let report = setup(&folder, &library, &root_dir, dry_run)?;
+            if json {
+                println!("{}", serde_json::to_string(&report)?);
+            } else {
+                print_setup(&report);
+            }
+        }
         Commands::List {
             group,
             json,
@@ -246,4 +272,40 @@ fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn print_setup(report: &SetupReport) {
+    println!("{} ({})", report.name, report.folder.display());
+    for file in &report.files {
+        let status = match file.status {
+            FileStatus::Written => "written",
+            FileStatus::Planned => "would be written",
+            FileStatus::Kept => "kept",
+            FileStatus::NotNeeded => "not needed: nothing to run or test was found",
+        };
+        println!("  {:<9}  {status}", file.name);
+    }
+    if report.dry_run {
+        for script in &report.scripts {
+            println!("  action     {}: {}", script.name, script.command);
+        }
+    }
+    for note in &report.notes {
+        println!("  note       {note}");
+    }
+    if report.dry_run {
+        let missing = report.files.iter().any(|f| f.status == FileStatus::Planned);
+        println!(
+            "{}",
+            if missing {
+                "Nothing was written. Run it again without --dry-run."
+            } else {
+                "Nothing is missing."
+            }
+        );
+    } else if !report.scripts.is_empty() {
+        println!(
+            "In T3 Code, open the project's action menu and import the actions under \"From t3.json\"."
+        );
+    }
 }

@@ -19,6 +19,7 @@ const HOOKS = new Set(["safety-guard", "long-work-ping"]);
 const TOOL_MAP = {
   bash: "run_command",
   powershell: "run_command",
+  monitor: "run_command",
   write: "write_file",
   edit: "edit_file",
   multiedit: "edit_file",
@@ -31,6 +32,10 @@ const EVENT_MAP = {
   Stop: "Stop",
   SubagentStop: "Stop",
 };
+
+// Claude Code also reports a finished background task as a submitted prompt. That starts no
+// new turn: the timer runs on, and what the user approved still stands.
+const isNotification = (payload) => /^\s*(?:<task-notification>|\[SYSTEM NOTIFICATION)/.test(payload?.prompt || "");
 
 // Relative imports on purpose: ANT on Windows cannot import every absolute path or file URL.
 async function loadHook(name) {
@@ -57,7 +62,7 @@ export function toAntigravityPayload(hook, payload) {
   return {
     agent: "Claude Code",
     hookEventName: event,
-    newTurn: payload?.hook_event_name === "UserPromptSubmit",
+    newTurn: payload?.hook_event_name === "UserPromptSubmit" && !isNotification(payload),
     conversationId: payload?.session_id || "default",
     cwd: payload?.cwd || "",
     workspacePaths: payload?.cwd ? [payload.cwd] : [],
@@ -89,15 +94,22 @@ async function main() {
   if (!HOOKS.has(hook)) return;
   const raw = fs.readFileSync(0, "utf8").trim();
   if (!raw) return;
-  const payload = toAntigravityPayload(hook, JSON.parse(raw));
+  const input = JSON.parse(raw);
+  const payload = toAntigravityPayload(hook, input);
 
   if (hook === "long-work-ping") {
+    // Called when a turn starts and ends, so what the user approved is noted here too.
+    if (!isNotification(input)) {
+      const { noteApprovals } = await loadHook("user-approval");
+      noteApprovals(input.session_id, input.hook_event_name === "UserPromptSubmit" ? input.prompt : "");
+    }
     await (await loadHook(hook)).handle(payload);
     return;
   }
   let answer;
   try {
-    answer = (await loadHook(hook)).decide(payload);
+    const { notedApprovals } = await loadHook("user-approval");
+    answer = (await loadHook(hook)).decide({ ...payload, approvals: notedApprovals(input.session_id) });
   } catch (e) {
     answer = { decision: "ask", reason: `Vibemaxxer's safety guard could not run (${e.message}). Run: vibemaxxer sync` };
   }

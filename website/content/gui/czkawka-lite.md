@@ -1,15 +1,17 @@
 ---
 title: Czkawka-Lite
-subtitle: MIT Czkawka-adapted duplicate, empty folder/file & .bak GUI plus read-only CLI.
-category: GUIs
+subtitle: Finds duplicate files, empty folders, empty files and old backups, as a window app or a read-only command.
+category: Window Apps
 icon: hard-drive
 ---
 
-Crate: `utils/czkawka-lite/` (Rust 2024 + `egui` + `blake3`, preserving MIT attribution).
+Crate: `utils/czkawka-lite/` (adapted from Czkawka, MIT License — see `LICENSE-CZKAWKA-MIT`).
 
-- **GUI (`czkawka-lite`)**: Pure-black desktop scanner for finding duplicate files (BLAKE3), empty folders/files, and stale `.bak` temp clutter.
-- **Strictly Read-Only CLI (`czkawka-lite-cli`)**:
-  - ⚡ `czkawka-lite-cli scan dup --dir <path> [--json|--pretty]`
-  - ⚡ `czkawka-lite-cli scan empty-folders --dir <path> --json`
-  - ⚡ `czkawka-lite-cli scan empty-files --dir <path> --json`
-  - ⚡ `czkawka-lite-cli scan temp --dir <path> --json`
+- **Window app (`czkawka-lite`)**: Scans for duplicates (BLAKE3), empty folders, empty files and stale `.bak`/temp files. Offers Keep Oldest, Keep Newest and Keep Shortest Path selection, Keep-One protection, Recycle Bin deletion by default, and Explorer reveal.
+- **Read-only command (`czkawka-lite-cli`)**: Has no delete flags, so agents can scan safely before proposing a plan. Plain text is the default; add `--json` for scripts.
+  - ⚡ `czkawka-lite-cli scan dup --dir <folder>`
+  - ⚡ `czkawka-lite-cli scan empty-folders --dir <folder>`
+  - ⚡ `czkawka-lite-cli scan empty-files --dir <folder>`
+  - ⚡ `czkawka-lite-cli scan temp --dir <folder>`
+
+Add `--exclude <text>` to skip folders or `--out <file>` to write the report to a file. Common dev folders (`node_modules`, `target`, `.git`, `.venv`, etc.) and NTFS junctions are skipped by default.

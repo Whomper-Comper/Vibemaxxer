@@ -247,13 +247,13 @@ fn processes_using(_dir: &Path) -> Result<Vec<String>> {
 }
 
 /// Every way a path is written in configs: JSON-escaped, native, and with forward slashes.
-fn spellings(path: &Path) -> [(String, &'static str); 3] {
+pub(crate) fn spellings(path: &Path) -> [(String, &'static str); 3] {
     let native = path.to_string_lossy().replace('/', "\\");
     ["\\\\", "\\", "/"].map(|sep| (native.replace('\\', sep), sep))
 }
 
 /// Finds `needle` ignoring ASCII case, as a complete path: `C:\A` is not found in `C:\A-old`.
-fn find_spelling(text: &str, needle: &str) -> Option<usize> {
+pub(crate) fn find_spelling(text: &str, needle: &str) -> Option<usize> {
     let (hay, pat) = (text.as_bytes(), needle.as_bytes());
     (0..(hay.len() + 1).saturating_sub(pat.len())).find(|&i| {
         hay[i..i + pat.len()].eq_ignore_ascii_case(pat)

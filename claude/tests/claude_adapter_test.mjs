@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ALLOWED_COMMANDS, ALLOWED_EDITS, ASK_COMMANDS, DENIED_COMMANDS, DENIED_EDITS } from "../../Agent-Instructions/tests/guard_cases.mjs";
+import { ALLOWED_COMMANDS, ALLOWED_EDITS, ASK_COMMANDS, DENIED_COMMANDS, DENIED_EDITS, NEVER_APPROVED, PUSHES_APPROVED } from "../../Agent-Instructions/tests/guard_cases.mjs";
 
 const here = path.dirname(path.resolve(import.meta.filename ?? fileURLToPath(import.meta.url)));
 const repoRoot = path.resolve(here, "..", "..");
@@ -49,6 +49,41 @@ test("every shared guard case gets the same decision as in Antigravity", () => {
   }
 });
 
+test("commands in Monitor and T3 Code's pull request tools are guarded too", () => {
+  assert.equal(decision(runAdapter("safety-guard", { ...bash("git push"), tool_name: "Monitor" })), "ask");
+  for (const [tool, expected] of [["create", "ask"], ["merge", "ask"], ["list", null]]) {
+    const call = { hook_event_name: "PreToolUse", tool_name: `mcp__t3-code__pull_request_${tool}`, tool_input: {} };
+    assert.equal(decision(runAdapter("safety-guard", call)), expected, tool);
+  }
+});
+
+test("a push the user just asked for goes through, for that turn only", () => {
+  const session_id = `approval-test-${process.pid}`;
+  const say = (prompt) => runAdapter("long-work-ping", { hook_event_name: "UserPromptSubmit", session_id, cwd: repoRoot, prompt });
+  const run = (command) => decision(runAdapter("safety-guard", { ...bash(command), session_id }));
+  const notes = path.join(os.tmpdir(), "vibemaxxer-approvals");
+
+  say("looks good, push to github");
+  for (const cmd of PUSHES_APPROVED) assert.equal(run(cmd), null, cmd);
+  for (const cmd of NEVER_APPROVED) assert.equal(run(cmd), "ask", cmd);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(notes, `${session_id}.json`), "utf8")), { push: true, pr: false }, "the message is not stored");
+  assert.equal(decision(runAdapter("safety-guard", { ...bash("git push"), session_id: "another-chat" })), "ask");
+
+  say("<task-notification><summary>Build finished</summary></task-notification>");
+  assert.equal(run("git push"), null, "a finished background task changes nothing");
+  say("wait, don't push yet");
+  assert.equal(run("git push"), "ask");
+
+  say("work is finished");
+  assert.equal(run("git push"), null);
+  runAdapter("long-work-ping", { hook_event_name: "Stop", session_id, cwd: repoRoot });
+  assert.equal(run("git push"), "ask", "the approval ends with the turn");
+  say("<task-notification>work is finished</task-notification>");
+  assert.equal(run("git push"), "ask", "a notification approves nothing");
+  runAdapter("long-work-ping", { hook_event_name: "Stop", session_id, cwd: repoRoot });
+  assert.ok(!fs.existsSync(path.join(notes, `${session_id}.json`)));
+});
+
 test("an 'ask' explains itself and names the hook event", () => {
   const out = runAdapter("safety-guard", bash("git push origin main"));
   assert.equal(out.hookSpecificOutput.hookEventName, "PreToolUse");
@@ -66,6 +101,7 @@ test("malformed input and unknown hooks never block", () => {
 test("a guard that cannot load asks instead of allowing everything", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vm guard "));
   fs.copyFileSync(adapter, path.join(dir, "claude-hook-adapter.mjs"));
+  fs.copyFileSync(path.join(repoRoot, "Agent-Instructions", "hooks", "user-approval.mjs"), path.join(dir, "user-approval.mjs"));
   const run = () => spawnSync(process.execPath, [path.join(dir, "claude-hook-adapter.mjs"), "safety-guard"], { input: JSON.stringify(bash("git status")), encoding: "utf8" });
   assert.equal(decision(JSON.parse(run().stdout)), "ask", "guard missing");
   fs.writeFileSync(path.join(dir, "safety-guard.mjs"), "export function decide() { throw new Error('broken'); }\n");
@@ -78,6 +114,9 @@ test("long-work-ping runs silently for UserPromptSubmit and Stop", () => {
   assert.equal(runAdapter("long-work-ping", { hook_event_name: "UserPromptSubmit", session_id: sid, cwd: repoRoot }), null);
   const timer = path.join(os.tmpdir(), "vibemaxxer-pings", `${sid}.json`);
   assert.ok(fs.existsSync(timer), "UserPromptSubmit should start the long-work timer");
+  const started = fs.readFileSync(timer, "utf8");
+  runAdapter("long-work-ping", { hook_event_name: "UserPromptSubmit", session_id: sid, cwd: repoRoot, prompt: "<task-notification>done</task-notification>" });
+  assert.equal(fs.readFileSync(timer, "utf8"), started, "a finished background task does not restart the timer");
   assert.equal(runAdapter("long-work-ping", { hook_event_name: "Stop", session_id: sid, cwd: repoRoot }), null);
   assert.ok(!fs.existsSync(timer), "Stop should clear the long-work timer");
 });
@@ -122,6 +161,8 @@ test("sync-claude installs into a temp ~/.claude, keeps user content, and is ide
   assert.ok(stopCmds.includes("my-own-hook"));
   assert.equal(stopCmds.filter((c) => c.includes("claude-hook-adapter.mjs")).length, 1);
   assert.equal(settings.hooks.PreToolUse.length, 1);
+  assert.match("mcp__t3-code__pull_request_create", new RegExp(`^(?:${settings.hooks.PreToolUse[0].matcher})$`));
+  assert.deepEqual(settings.attribution, { commit: "", pr: "", sessionUrl: false }, "no credit lines");
 
   for (const s of fs.readdirSync(path.join(repoRoot, "Agent-Instructions", "skills"))) {
     assert.ok(fs.existsSync(path.join(dir, "skills", s, "SKILL.md")), `skill ${s}`);
@@ -133,8 +174,20 @@ test("sync-claude installs into a temp ~/.claude, keeps user content, and is ide
   assert.equal(run("--uninstall").status, 0);
   const after = JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
   assert.deepEqual(after.hooks, { Stop: [{ hooks: [{ type: "command", command: "my-own-hook" }] }] });
+  assert.ok(!("attribution" in after));
   assert.doesNotMatch(fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8"), /vibemaxxer/);
   assert.ok(!fs.existsSync(path.join(dir, "skills", "bug-hunt")));
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("the user's own choice of credit lines is kept", () => {
+  const { home, dir, run } = tempHome();
+  const attribution = { commit: "Made with care", pr: "" };
+  fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ attribution }));
+  for (const args of [[], ["--uninstall"]]) {
+    assert.equal(run(...args).status, 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8")).attribution, attribution);
+  }
   fs.rmSync(home, { recursive: true, force: true });
 });
 
