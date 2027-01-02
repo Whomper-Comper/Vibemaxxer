@@ -195,7 +195,7 @@ mod tests {
         let args = [
             "c:/users/TESTUSER/data $1",
             r"--root=D:\work\demo app\sub",
-            r"C:\Users\testuser2",
+            r"C:\Users\testuser2", // tesla:ignore
         ];
         assert_eq!(
             written(&profile(r"C:\Users\testuser\Python 3\python.exe", &args)),

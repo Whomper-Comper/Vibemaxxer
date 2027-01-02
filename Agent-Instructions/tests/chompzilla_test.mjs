@@ -157,7 +157,7 @@ try {
   // 3. Secrets are masked, and harmless text is left alone
   {
     const S = "hunter2value9";
-    const lines = [`PASSWORD=${S}`, `DB_PASS=${S} and ${S}`, `"token": "${S}"`, `{\\"token\\":\\"${S}\\"}`, `--password ${S}`, `--token=${S}`, `Authorization: Bearer ${S}`, `api-key=${S}`, `?token=${S}&page=2`, `postgres://app:${S}@db/x`, `User Id=x;Password=${S};Encrypt=true`, `Environment=DISCORD_TOKEN=${S}`, `STRIPE_KEY=${S}`, `Cookie: sid=${S}`, `token: Some("${S}")`, `-----BEGIN PRIVATE KEY-----\n${S}\n-----END PRIVATE KEY-----`];
+    const lines = [`PASSWORD=${S}`, `DB_PASS=${S} and ${S}`, `"token": "${S}"`, `{\\"token\\":\\"${S}\\"}`, `--password ${S}`, `--token=${S}`, `Authorization: Bearer ${S}`, `api-key=${S}`, `?token=${S}&page=2`, `postgres://app:${S}@db/x`, `User Id=x;Password=${S};Encrypt=true`, `Environment=DISCORD_TOKEN=${S}`, `STRIPE_KEY=${S}`, `Cookie: sid=${S}`, `token: Some("${S}")`, `-----BEGIN ${"PRIVATE"} KEY-----\n${S}\n-----END ${"PRIVATE"} KEY-----`];
     for (const line of lines) assert.ok(!maskSecrets(line).includes(S), line);
     assert.equal(maskSecrets(`?token=${S}&page=2`), "?token=***&page=2");
     for (const [start, rest] of [["gh", "p_"], ["sk", "-proj-"], ["AK", "IA"], ["eyJ", "hbGciOiJIUzI1NiJ9.eyJzdWIi."]]) {

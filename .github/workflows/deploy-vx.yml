@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install ANT runtime
-        run: curl -fsSL https://antjs.org/install.sh | bash
+        run: curl -fsSL https://antjs.org/install | bash
 
       - name: Build & verify vx.numb.dev
         run: |
